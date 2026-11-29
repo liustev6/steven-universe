@@ -10,6 +10,7 @@ import { floorByNumber, type FloorConfig } from "./floors";
 import { findInteractable, pressTargetsFor } from "./interactables";
 import { lobbyConfig, type Interactable, type InteractionAction } from "./lobbyConfig";
 import { isPointerLocked, mouseUsesCrosshair } from "./PlayerControls";
+import { ProjectorBeam } from "./ProjectorBeam";
 import { useWelcomeBoard } from "./useWelcomeBoard";
 import { CLASSIC_HREF, GITHUB_REPO, type Tile, type TileId } from "./welcomeBoard";
 
@@ -289,14 +290,22 @@ export function LobbyScene({
   };
 
   return (
-    <group
-      onPointerMove={hover ? onPointerMove : undefined}
-      onPointerOut={hover ? onPointerOut : undefined}
-      onPointerDown={onPointerDown}
-      onClick={onClick}
-    >
-      <primitive object={floor.scene} position={floorConfig.offset} />
-      <primitive object={shell.scene} position={lobbyConfig.worldOffset} />
-    </group>
+    <>
+      <group
+        onPointerMove={hover ? onPointerMove : undefined}
+        onPointerOut={hover ? onPointerOut : undefined}
+        onPointerDown={onPointerDown}
+        onClick={onClick}
+      >
+        <primitive object={floor.scene} position={floorConfig.offset} />
+        <primitive object={shell.scene} position={lobbyConfig.worldOffset} />
+      </group>
+      {floorConfig.beam && (
+        // Outside the clickable group: light, not a thing to press.
+        <group position={floorConfig.offset}>
+          <ProjectorBeam root={floor.scene} beam={floorConfig.beam} />
+        </group>
+      )}
+    </>
   );
 }

@@ -1,5 +1,6 @@
 import { arc, polyline, v2, type Collider, type Vec2 } from "./collision";
 import { BAY_FACE_Z, liftColliders, lobbyConfig, OPENING_HALF_W, type AreaLightConfig, type Interactable } from "./lobbyConfig";
+import type { BeamConfig } from "./ProjectorBeam";
 
 /**
  * The building's floors. Each is its own page (route) for now: the lift's floor buttons go to
@@ -53,6 +54,8 @@ export type FloorConfig = {
   shadowOnly?: string[];
   /** GLB lights that cast shadows (a floor with any turns shadows on; each one costs a shadow map). */
   shadowLights?: string[];
+  /** A projector's beam in haze, faked for the web (Blender draws it with a volume). */
+  beam?: BeamConfig;
   /** Floor 1 extras: the host behind the desk, the live welcome board. */
   host?: boolean;
   welcomeBoard?: boolean;
@@ -169,7 +172,7 @@ const aboutMe: FloorConfig = {
         target: [0, 1.597, 0],
         width: 3.9,
         height: 2.19375,
-        blenderWatts: 22,
+        blenderWatts: 12,
         color: [0.9, 0.93, 1],
         scale: 0.55, // matched to a Blender render from the spawn point (walls, ceiling, floor)
       },
@@ -179,7 +182,7 @@ const aboutMe: FloorConfig = {
         target: [0, 1.94, 1.609],
         width: 2.88,
         height: 0.4,
-        blenderWatts: 19,
+        blenderWatts: 10,
         color: [1, 0.91, 0.8],
         scale: 0.55,
       },
@@ -192,6 +195,14 @@ const aboutMe: FloorConfig = {
   // the screen's rectangle. Without it the spot lights an oval of wall round the screen.
   shadowOnly: ["F2_Projector_mask"],
   shadowLights: ["F2_Projector_beam"],
+  // The beam the haze shows in Blender, from the lens to the screen.
+  beam: {
+    lens: "F2_Projector_lens",
+    screen: "F2_Projector_screen",
+    color: [0.95, 0.97, 1],
+    intensity: 0.5,
+    falloff: 0.45, // matched to Blender renders: the glow lives within the first metre or so
+  },
 };
 
 export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe };
