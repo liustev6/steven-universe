@@ -15,6 +15,7 @@ import { collidersFor, floorByNumber, floorByRoute, FLOORS, type FloorId } from 
 import { Interactive } from "./interaction";
 import { NO_MOVE, type MoveInput } from "./joystick";
 import { Lift } from "./Lift";
+import type { LiftScreenState } from "./liftScreenPainter";
 import { lobbyConfig, type InteractionAction } from "./lobbyConfig";
 import { PlayerControls, spawnPose, startPose, type PlayerHandle } from "./PlayerControls";
 import { RotatePrompt } from "./RotatePrompt";
@@ -77,9 +78,16 @@ function SceneReady({ onReady }: { onReady: () => void }) {
   return null;
 }
 
+/** Every lift button, 1–6, named after its floor if it's built. */
+const SCREEN_FLOORS: LiftScreenState["floors"] = [1, 2, 3, 4, 5, 6].map((n) => {
+  const floor = floorByNumber(n);
+  return { number: n, name: floor?.name ?? "", built: floor !== null };
+});
+
 /**
  * Runs the floor manager every frame: carries out what it asks (the doors, moving the player, the
- * car's tremble) and tells React when the floor shown or the fade changes.
+ * car's tremble), keeps the lift's screen up to date, and tells React when the floor shown or the
+ * fade changes.
  */
 function Director({
   manager,
@@ -87,6 +95,8 @@ function Director({
   doorRef,
   playerRef,
   busyRef,
+  screenRef,
+  loadingRef,
   loaded,
   onShown,
   onFade,
@@ -96,6 +106,9 @@ function Director({
   doorRef: React.RefObject<DoorController | null>;
   playerRef: React.RefObject<PlayerHandle | null>;
   busyRef: React.RefObject<boolean>;
+  screenRef: React.RefObject<LiftScreenState | null>;
+  /** 0–1: how far the files downloading now have got. */
+  loadingRef: React.RefObject<number>;
   loaded: React.RefObject<Set<FloorId>>;
   onShown: (floor: FloorId) => void;
   onFade: (on: boolean) => void;
@@ -103,8 +116,19 @@ function Director({
   const last = useRef({ shown: manager.shown, fade: false });
   useFrame(() => {
     const door = doorRef.current;
-    apply(manager.tick({ now: now(), doorClosed: door ? door.closed : true, loaded: (f) => loaded.current.has(f) }));
+    const t = now();
+    apply(manager.tick({ now: t, doorClosed: door ? door.closed : true, loaded: (f) => loaded.current.has(f) }));
     busyRef.current = manager.busy;
+    const changing = manager.phase === "closing" || manager.phase === "riding";
+    screenRef.current = {
+      floors: SCREEN_FLOORS,
+      current: FLOORS[changing ? manager.from : manager.shown].number,
+      target: changing ? FLOORS[manager.target].number : null,
+      phase: manager.phase === "closing" ? "closing" : manager.phase === "riding" ? "riding" : "idle",
+      ride: manager.rideFraction(t),
+      loading: loaded.current.has(manager.shown) ? 1 : loadingRef.current,
+      doors: !door || door.closed ? "closed" : door.wantsOpen && door.slid >= lobbyConfig.door.slideDistance - 1e-3 ? "open" : "moving",
+    };
     if (playerRef.current) playerRef.current.shake = manager.riding ? lobbyConfig.ride.shake : 0;
     if (manager.shown !== last.current.shown) {
       last.current.shown = manager.shown;
@@ -168,6 +192,12 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
   const doorRef = useRef<DoorController | null>(null);
   const playerRef = useRef<PlayerHandle | null>(null);
   const busyRef = useRef(false);
+  const screenRef = useRef<LiftScreenState | null>(null);
+  const loadingRef = useRef(1);
+  const { progress } = useProgress();
+  useEffect(() => {
+    loadingRef.current = progress / 100;
+  }, [progress]);
   const moveRef = useRef<MoveInput>(NO_MOVE);
   const [fade, setFade] = useState(false);
   const device = useInputDevice();
@@ -253,7 +283,7 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
         <BuildingLighting lighting={floor.lighting} doorRef={doorRef} />
         <Interactive hover={device === "mouse"} onHoverChange={setHoverLabel} onAction={onAction}>
           <Suspense fallback={null}>
-            <Lift doorRef={doorRef} busyRef={busyRef} onLoaded={onLiftLoaded} />
+            <Lift doorRef={doorRef} busyRef={busyRef} screenRef={screenRef} onLoaded={onLiftLoaded} />
           </Suspense>
           {/* Its own boundary, keyed by floor: a floor loading (behind shut doors) leaves the lift up. */}
           <Suspense key={floor.id} fallback={null}>
@@ -266,6 +296,8 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
           doorRef={doorRef}
           playerRef={playerRef}
           busyRef={busyRef}
+          screenRef={screenRef}
+          loadingRef={loadingRef}
           loaded={loaded}
           onShown={setShown}
           onFade={setFade}

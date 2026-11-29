@@ -7,8 +7,10 @@ import { DoorAutomation } from "./doorAutomation";
 import { DoorController } from "./doorController";
 import { floorByNumber } from "./floors";
 import { useButtons } from "./interaction";
+import type { LiftScreenState } from "./liftScreenPainter";
 import { lobbyConfig, type Interactable } from "./lobbyConfig";
 import { prepareGlb } from "./prepareGlb";
+import { useLiftScreen } from "./useLiftScreen";
 
 const { assets, door: doorConfig, player } = lobbyConfig;
 
@@ -34,10 +36,13 @@ const LIFT_BUTTONS: Record<string, Interactable> = Object.fromEntries(
 export function Lift({
   doorRef,
   busyRef,
+  screenRef,
   onLoaded,
 }: {
   doorRef: RefObject<DoorController | null>;
   busyRef: RefObject<boolean>;
+  /** What the control screen shows (the building keeps it up to date). */
+  screenRef: RefObject<LiftScreenState | null>;
   onLoaded: () => void;
 }) {
   const shell = useGLTF(assets.shell);
@@ -45,6 +50,7 @@ export function Lift({
   const get = useThree((s) => s.get);
   prepareGlb(shell.scene, { maxAnisotropy: get().gl.capabilities.getMaxAnisotropy(), glbLights: false });
   useButtons(shell.scene, LIFT_BUTTONS);
+  useLiftScreen(shell.scene, screenRef);
   const [automation] = useState(() => new DoorAutomation({ ...doorConfig, playerRadius: player.radius }));
 
   useEffect(() => {

@@ -49,6 +49,8 @@ export class FloorManager {
   shown: FloorId;
   /** Where it's going (the shown floor, when idle). */
   target: FloorId;
+  /** Where the current change of floor started (the shown floor, when idle). */
+  from: FloorId;
   phase: FloorPhase = "idle";
   /** When the current timed phase started (riding, fading out). */
   private since = 0;
@@ -59,6 +61,12 @@ export class FloorManager {
   ) {
     this.shown = initial;
     this.target = initial;
+    this.from = initial;
+  }
+
+  /** 0–1 through the ride's minimum length (1 once it's over, or when not riding). */
+  rideFraction(now: number) {
+    return this.phase === "riding" ? Math.min(1, (now - this.since) / this.timing.minRide) : this.phase === "closing" ? 0 : 1;
   }
 
   /** The lift is changing floor: its doors and the door automation leave it alone. */
@@ -83,6 +91,7 @@ export class FloorManager {
       return [];
     }
     if (target === this.shown) return source === "lift" ? [{ type: "openDoor" }] : [];
+    this.from = this.shown;
     this.target = target;
     if (source === "lift" || playerInCar) {
       this.phase = "closing";
@@ -106,6 +115,7 @@ export class FloorManager {
         this.shown = this.target;
         if (!loaded(this.shown) || now - this.since < this.timing.minRide) return [];
         this.phase = "idle";
+        this.from = this.shown;
         return [{ type: "openDoor" }];
       case "fadingOut":
         if (now - this.since < this.timing.fade) return [];
@@ -119,6 +129,7 @@ export class FloorManager {
         }
         if (!loaded(this.shown)) return [];
         this.phase = "idle";
+        this.from = this.shown;
         return [{ type: "fadeIn" }];
       default:
         return [];
