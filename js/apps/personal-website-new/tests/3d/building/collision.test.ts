@@ -146,13 +146,11 @@ describe("about-me colliders (the 4.5 × 6 m home theatre)", () => {
     expect(walk([0, 3.0], [0, 1], 10, withDoor(1.03, aboutMe)).z).toBeCloseTo(8.097 - r, 3);
   });
 
-  it("spawns, and arrives by lift, standing clear", () => {
-    const { liftArrival } = lobbyConfig.player;
-    for (const [start, room] of [[FLOORS["about-me"].spawn, aboutMe], [liftArrival.position, aboutMe], [liftArrival.position, lobby]] as const) {
-      const p = v2(start.x, start.z);
-      moveCircle(p, 0, 0, r, room);
-      expect(p).toEqual(start);
-    }
+  it("spawns standing clear", () => {
+    const { spawn } = FLOORS["about-me"];
+    const p = v2(spawn.x, spawn.z);
+    moveCircle(p, 0, 0, r, aboutMe);
+    expect(p).toEqual(spawn);
   });
 
   it("its spawn is clear of the lift door's opening zone", () => {

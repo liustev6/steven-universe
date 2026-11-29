@@ -73,11 +73,6 @@ export const lobbyConfig = {
   camera: { fov: 60, near: 0.05, far: 60 },
 
   player: {
-    /**
-     * Where you start when you arrive by lift (?via=lift): in the car, facing the door, close
-     * enough that it opens on its own. Yaw 0 faces -Z (into the room), Math.PI faces +Z.
-     */
-    liftArrival: { position: v2(0, 5.1), yaw: 0 },
     eyeHeight: 1.75, // a 1.85 m visitor: eyes about 10 cm below the top of the head
     radius: 0.25,
     walkSpeed: 2.2, // m/s
@@ -133,6 +128,16 @@ export const lobbyConfig = {
         scale: BOUNCE_SCALE,
       },
     ] satisfies AreaLightConfig[],
+  },
+
+  /** Changing floor (floorManager.ts). */
+  ride: {
+    /** Seconds a ride lasts at least, from the doors shutting to them opening. */
+    minRide: 2.5,
+    /** Seconds of the fade to black when the floor changes while you're in a room (back/forward). */
+    fade: 0.35,
+    /** How much the car trembles while riding (1 = a few millimetres). */
+    shake: 1,
   },
 
   door: {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Group, Mesh } from "three";
-import { findInteractable, pressTargetsFor } from "@/components/3d/building/interactables";
+import { findInteractable, pressTargetsIn } from "@/components/3d/building/interactables";
 import type { Interactable } from "@/components/3d/building/lobbyConfig";
 
 const node = (name: string, ...children: Group[]) => {
@@ -28,7 +28,11 @@ describe("which object a hit presses", () => {
   const sofa = mesh("F2_Sofa_base");
   const screen = mesh("F2_Projector_screen");
   const floor = node("Floor_2", node("Floor_2", node("F2_Furniture", sofa, screen), node("F2_Landing", callButton, plate)));
-  const targets = pressTargetsFor(shell, floor, { F2_Door_Button: press }, { Floor_1: floorButton(1), Floor_2: floorButton(2) });
+  // As the building registers them: the lift's buttons in the lift's GLB, the floor's in the floor's.
+  const targets = new Map([
+    ...pressTargetsIn(shell, { Floor_1: floorButton(1), Floor_2: floorButton(2) }),
+    ...pressTargetsIn(floor, { F2_Door_Button: press }),
+  ]);
 
   it("furniture, walls and screens press nothing, though their parents share a button's name", () => {
     expect(findInteractable(sofa, targets)).toBeNull();

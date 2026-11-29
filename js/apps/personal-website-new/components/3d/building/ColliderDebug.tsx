@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import { BufferGeometry, Float32BufferAttribute } from "three";
 import { arc, v2, type Collider, type Vec2 } from "./collision";
-import { collidersFor, type FloorConfig } from "./floors";
 import { lobbyConfig } from "./lobbyConfig";
 
 /** A collider's outline as line pairs on the floor plane. */
@@ -29,17 +28,17 @@ function outline(c: Collider): Vec2[] {
  * Draws the static colliders just above the floor, when `debug.showColliders` is on or the URL
  * has ?colliders. Canvas children only render in the browser, so reading the URL here is safe.
  */
-export function ColliderDebug({ floor }: { floor: FloorConfig }) {
+export function ColliderDebug({ colliders }: { colliders: Collider[] }) {
   const enabled = useMemo(
     () => lobbyConfig.debug.showColliders || new URLSearchParams(window.location.search).has("colliders"),
     [],
   );
   const geometry = useMemo(() => {
-    const pts = collidersFor(floor).flatMap(outline);
+    const pts = colliders.flatMap(outline);
     const g = new BufferGeometry();
     g.setAttribute("position", new Float32BufferAttribute(pts.flatMap((p) => [p.x, 0.02, p.z]), 3));
     return g;
-  }, [floor]);
+  }, [colliders]);
 
   if (!enabled) return null;
   return (

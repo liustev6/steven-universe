@@ -23,7 +23,7 @@ const luminance = ({ blenderWatts, width, height, scale = 1 }: AreaLightConfig) 
  * through the closed door into the room. It's on while you're in the car, and otherwise only as
  * far as the door is open, as a real door would let it out.
  */
-export function LobbyLighting({ lighting, doorRef }: { lighting: FloorLighting; doorRef: RefObject<DoorController | null> }) {
+export function BuildingLighting({ lighting, doorRef }: { lighting: FloorLighting; doorRef: RefObject<DoorController | null> }) {
   const { render, door: doorConfig } = lobbyConfig;
   // three.js objects are read through get() so they're mutated outside React's render.
   const get = useThree((s) => s.get);

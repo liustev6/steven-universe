@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import LobbyExperience from "@/components/3d/building/LobbyExperience";
 
 export const metadata: Metadata = { title: "3D Lobby | Hongyuan (Steven) Liu" };
 
-/** /3d/home: the 3D website's home page, floor 1 of the building: a walkable lobby with a lift. */
+/** /3d/home: floor 1 of the 3D building, the lobby. The building itself is in the /3d layout. */
 export default function ThreeDHome() {
-  return <LobbyExperience floorId="lobby" />;
+  return null;
 }

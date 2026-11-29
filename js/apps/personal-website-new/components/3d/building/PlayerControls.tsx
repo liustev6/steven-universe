@@ -5,8 +5,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { moveCircle, v2 } from "./collision";
 import type { DoorController } from "./doorController";
 import type { MoveInput } from "./joystick";
-import { collidersFor, type FloorConfig } from "./floors";
-import { doorPanelColliders, lobbyConfig } from "./lobbyConfig";
+import type { Collider, Vec2 } from "./collision";
+import type { FloorConfig } from "./floors";
+import { BAY_FACE_Z, doorPanelColliders, lobbyConfig } from "./lobbyConfig";
 
 const MOVE_KEYS: Record<string, [forward: number, strafe: number]> = {
   KeyW: [1, 0],
@@ -31,26 +32,30 @@ let pointerLockWorked = false;
 let pointerLockRefused = false;
 export const mouseUsesCrosshair = () => !pointerLockRefused;
 
-/** Arriving by lift: the page was opened from a floor button (?via=lift). */
-export const LIFT_ARRIVAL_PARAM = ["via", "lift"] as const;
+export type Pose = { position: Vec2; yaw: number; pitch: number };
 
-/**
- * Where the player starts: in the lift if they came by it, at `?at=x,z,yawDegrees` (debug), or at
- * the floor's spawn point.
- */
-export function startPose(floor: FloorConfig, search: string) {
-  const params = new URLSearchParams(search);
-  if (params.get(LIFT_ARRIVAL_PARAM[0]) === LIFT_ARRIVAL_PARAM[1]) {
-    const { position, yaw } = lobbyConfig.player.liftArrival;
-    return { position: v2(position.x, position.z), yaw, pitch: 0 };
-  }
-  const at = params.get(lobbyConfig.debug.startParam)?.split(",").map(Number);
+/** A floor's spawn point, facing the way it says. */
+export const spawnPose = (floor: FloorConfig): Pose => ({ position: v2(floor.spawn.x, floor.spawn.z), yaw: floor.spawnYaw, pitch: 0 });
+
+/** Where the player starts: at `?at=x,z,yawDegrees[,pitchDegrees]` (debug), or the floor's spawn point. */
+export function startPose(floor: FloorConfig, search: string): Pose {
+  const at = new URLSearchParams(search).get(lobbyConfig.debug.startParam)?.split(",").map(Number);
   if (at && at.length >= 2 && at.every(Number.isFinite)) {
     const rad = (deg = 0) => (deg * Math.PI) / 180;
     return { position: v2(at[0], at[1]), yaw: rad(at[2]), pitch: rad(at[3]) };
   }
-  return { position: v2(floor.spawn.x, floor.spawn.z), yaw: floor.spawnYaw, pitch: 0 };
+  return spawnPose(floor);
 }
+
+/** What the building can do with the player (PlayerControls fills it in). */
+export type PlayerHandle = {
+  /** Put the player here at once (e.g. while the screen is black). */
+  teleport(pose: Pose): void;
+  /** Standing inside the lift car (past the doorway). */
+  inCar(): boolean;
+  /** How much the car is shaking (0 = still, 1 = riding): a slight tremble of the view. */
+  shake: number;
+};
 
 /**
  * First-person walking, FPS-style: click to capture the mouse and look around with it, WASD or
@@ -59,14 +64,17 @@ export function startPose(floor: FloorConfig, search: string) {
  * colliders, including the door panels.
  */
 export function PlayerControls({
-  floor,
-  search,
+  start,
+  colliders,
+  handleRef,
   doorRef,
   moveRef,
 }: {
-  floor: FloorConfig;
-  /** The page's query string as it opened: where to start (see startPose). */
-  search: string;
+  /** Where the player starts (read once, at mount). */
+  start: Pose;
+  /** What the player can't walk through: the floor shown now, and the lift. */
+  colliders: Collider[];
+  handleRef: RefObject<PlayerHandle | null>;
   doorRef: RefObject<DoorController | null>;
   moveRef: RefObject<MoveInput>;
 }) {
@@ -74,12 +82,28 @@ export function PlayerControls({
   const get = useThree((s) => s.get);
   const { player } = lobbyConfig;
 
-  const [start] = useState(() => startPose(floor, search));
-  const [colliders] = useState(() => collidersFor(floor));
-  const position = useRef(start.position);
-  const yaw = useRef(start.yaw);
-  const pitch = useRef(start.pitch);
+  const [initial] = useState(start);
+  const position = useRef(v2(initial.position.x, initial.position.z));
+  const yaw = useRef(initial.yaw);
+  const pitch = useRef(initial.pitch);
   const pressed = useRef(new Set<string>());
+  const shakeTime = useRef(0);
+
+  useEffect(() => {
+    const handle: PlayerHandle = {
+      teleport(pose) {
+        position.current = v2(pose.position.x, pose.position.z);
+        yaw.current = pose.yaw;
+        pitch.current = pose.pitch;
+      },
+      inCar: () => position.current.z > BAY_FACE_Z + 0.2 + player.radius,
+      shake: 0,
+    };
+    handleRef.current = handle;
+    return () => {
+      handleRef.current = null;
+    };
+  }, [handleRef, player.radius]);
 
   // Mouse: FPS-style. Click once to capture the mouse, then moving it turns the view; Esc lets
   // go (the browser handles that). Touch and pen can't capture the pointer, so they drag to look.
@@ -190,7 +214,14 @@ export function PlayerControls({
     // Resolve even when standing still: a closing door panel must not end up inside the player.
     moveCircle(position.current, dx, dz, player.radius, blocking);
 
-    camera.position.set(position.current.x, player.eyeHeight, position.current.z);
+    // A riding lift trembles a little: a few millimetres, two frequencies so it isn't regular.
+    const shake = handleRef.current?.shake ?? 0;
+    shakeTime.current += dt;
+    const t = shakeTime.current;
+    const jitterY = shake * (0.004 * Math.sin(t * 17.3) + 0.002 * Math.sin(t * 41.1));
+    const jitterX = shake * 0.0015 * Math.sin(t * 23.7);
+
+    camera.position.set(position.current.x + jitterX, player.eyeHeight + jitterY, position.current.z);
     camera.rotation.set(pitch.current, yaw.current, 0, "YXZ");
   });
 

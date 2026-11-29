@@ -48,6 +48,22 @@ export class DoorController {
     return this.target === "closed" && this.slid > 1e-3;
   }
 
+  /** Shut and staying shut. */
+  get closed() {
+    return this.target === "closed" && this.slid <= 1e-3;
+  }
+
+  /** Shut at once, without the animation (e.g. while the screen is black). */
+  snapClosed() {
+    this.target = "closed";
+    this.action.paused = false;
+    this.action.timeScale = 1;
+    this.action.play();
+    this.action.time = 0; // the clip's first pose is the closed door
+    this.mixer.update(0);
+    this.action.paused = true;
+  }
+
   open() {
     this.run("open");
   }

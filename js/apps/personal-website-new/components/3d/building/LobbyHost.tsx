@@ -21,6 +21,11 @@ export function LobbyHost() {
   const rig = useRef<{ mixer: AnimationMixer; look: HostLook } | null>(null);
 
   useEffect(() => {
+    // Never hit-tested: posing all ~25k of its vertices on the CPU for every pointer move costs a
+    // lot, and nothing about the host is clickable (it doesn't hide what's behind it either).
+    host.scene.traverse((o) => {
+      o.raycast = () => {};
+    });
     const clip = AnimationClip.findByName(host.animations, hostConfig.idleClip);
     if (!clip) throw new Error(`Host clip "${hostConfig.idleClip}" is missing from the GLB`);
     const body = host.scene.getObjectByName(hostConfig.look.body);

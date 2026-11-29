@@ -207,6 +207,9 @@ const aboutMe: FloorConfig = {
 
 export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe };
 
+/** The floor at this address (/3d/home → the lobby), if any. */
+export const floorByRoute = (path: string) => Object.values(FLOORS).find((f) => f.route === path) ?? null;
+
 /** The floor a lift button goes to, if it's built yet. */
 export const floorByNumber = (n: number) => Object.values(FLOORS).find((f) => f.number === n) ?? null;
 
