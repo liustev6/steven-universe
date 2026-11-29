@@ -85,8 +85,8 @@ export type FloorConfig = {
   welcomeBoard?: boolean;
   /** A rainbow neon loop whose colours turn round the room (floor 3). */
   neon?: NeonLoopConfig;
-  /** Office chairs (GLB nodes) you can click to give a spin, as in the 2D site's server room. */
-  spinningChairs?: string[];
+  /** Office chairs (GLB nodes) you can drag to turn, as in the 2D site's server room. */
+  swivelChairs?: string[];
 };
 
 /** The wall the lift door sits in, from a corner of the room to the doorway's jamb. */
@@ -285,19 +285,20 @@ const myServer: FloorConfig = {
     },
   },
   lighting: {
-    glbLights: false, // its one GLB light (the PC's glow, 4 W) isn't worth a light's cost
-    // Blender's world is a 0.12 grey; the neon does most of the lighting.
-    bounceFill: { fromAbove: 0.03, fromBelow: 0.15, color: "#ffffff" },
-    environmentIntensity: 0.05,
+    glbLights: false, // it has none: its lights are area lights (below)
+    // A dark room (Blender's world is 0.01 grey, as the theatre's): the neon, the screens and the
+    // PC carry it, so almost no fill.
+    bounceFill: { fromAbove: 0.002, fromBelow: 0.01, color: "#ffffff" },
+    environmentIntensity: 0.005,
     areaLights: [
       // Under the neon tube, one per wall, tilted 45° down into the room. Their colours here are
       // where the rainbow starts; NeonLoop turns them with it.
       ...(
         [
-          ["F3 Neon light (lift wall)", [0, 2.925, 4.07], [0, 2.218, 3.363], 4.44, 44.4, [1, 0.727, 0]],
-          ["F3 Neon light (right wall)", [2.22, 2.925, 1.6], [1.513, 2.218, 1.6], 4.94, 49.4, [0, 1, 0.238]],
-          ["F3 Neon light (far wall)", [0, 2.925, -0.87], [0, 2.218, -0.163], 4.44, 44.4, [0, 0.273, 1]],
-          ["F3 Neon light (left wall)", [-2.22, 2.925, 1.6], [-1.513, 2.218, 1.6], 4.94, 49.4, [1, 0, 0.784]],
+          ["F3 Neon light (lift wall)", [0, 2.925, 4.07], [0, 2.218, 3.363], 4.44, 14.8, [1, 0.727, 0]],
+          ["F3 Neon light (right wall)", [2.22, 2.925, 1.6], [1.513, 2.218, 1.6], 4.94, 16.467, [0, 1, 0.238]],
+          ["F3 Neon light (far wall)", [0, 2.925, -0.87], [0, 2.218, -0.163], 4.44, 14.8, [0, 0.273, 1]],
+          ["F3 Neon light (left wall)", [-2.22, 2.925, 1.6], [-1.513, 2.218, 1.6], 4.94, 16.467, [1, 0, 0.784]],
         ] as const
       ).map(([name, position, target, width, blenderWatts, color]): AreaLightConfig => ({
         name,
@@ -317,13 +318,22 @@ const myServer: FloorConfig = {
         blenderWatts: 10,
         color: [0.75, 0.88, 1],
       },
+      {
+        name: "F3 PC glow", // the PC's glass side (its fans, cooler and GPU lit inside), facing the room
+        position: [2.0, 1.012, 0.42],
+        target: [1.0, 1.012, 0.42],
+        width: 0.43,
+        height: 0.42,
+        blenderWatts: 6,
+        color: [0.45, 0.55, 1],
+      },
     ],
   },
   // Lying on the bed, knees up, hands behind his head ("F3 Host rig" in Blender: 31.546, 6.725,
   // 0.768, laid on its back: -90° about X), playing "LieBed". The bed's collider covers him.
   host: { clip: "LieBed", rig: { position: [31.546, 0.768, -6.725], yawDegrees: 0, pitchDegrees: -90 }, look: false },
-  // The desk's gaming chair: click it to spin it (its collider is a circle, so it can turn freely).
-  spinningChairs: ["F3_Gaming_chair"],
+  // The desk's gaming chair: drag it to turn it (its collider is a circle, so it can turn freely).
+  swivelChairs: ["F3_Gaming_chair"],
   neon: {
     material: "Server room | Neon strip",
     lapSeconds: 8,

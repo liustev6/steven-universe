@@ -8,6 +8,7 @@ import type { MoveInput } from "./joystick";
 import type { Collider, Vec2 } from "./collision";
 import type { FloorConfig } from "../floor/floors";
 import { BAY_FACE_Z, doorPanelColliders, buildingConfig } from "./buildingConfig";
+import { pointerGrab } from "./pointerGrab";
 
 const MOVE_KEYS: Record<string, [forward: number, strafe: number]> = {
   KeyW: [1, 0],
@@ -131,17 +132,21 @@ export function PlayerControls({
     };
     const move = (e: PointerEvent) => {
       if (!dragsToLook(e)) {
-        // Mouse right turns right, mouse up looks up.
-        if (isPointerLocked(canvas)) turn(-e.movementX * player.mouseSensitivity, -e.movementY * player.mouseSensitivity);
+        if (!isPointerLocked(canvas)) return;
+        // Dragging something you grabbed (a chair you're turning), or mouse right turns right, up looks up.
+        if (pointerGrab.drag) pointerGrab.drag(e.movementX);
+        else turn(-e.movementX * player.mouseSensitivity, -e.movementY * player.mouseSensitivity);
         return;
       }
       if (!dragging || e.pointerId !== dragging.id) return;
       // Like a mobile shooter (and the mouse): swipe right to turn right, swipe up to look up.
-      turn(-(e.clientX - dragging.x) * player.touchSensitivity, -(e.clientY - dragging.y) * player.touchSensitivity);
+      if (pointerGrab.drag) pointerGrab.drag(e.clientX - dragging.x);
+      else turn(-(e.clientX - dragging.x) * player.touchSensitivity, -(e.clientY - dragging.y) * player.touchSensitivity);
       dragging.x = e.clientX;
       dragging.y = e.clientY;
     };
     const up = (e: PointerEvent) => {
+      pointerGrab.drag = null; // let go of whatever was grabbed
       if (dragging?.id === e.pointerId) dragging = null;
     };
 

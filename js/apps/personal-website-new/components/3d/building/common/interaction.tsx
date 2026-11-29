@@ -7,13 +7,22 @@ import { findInteractable, pressTargetsIn } from "./interactables";
 import { buildingConfig, type Interactable, type InteractionAction } from "./buildingConfig";
 import { isPointerLocked, mouseUsesCrosshair } from "./PlayerControls";
 import { giveOwnMaterial, setGlow } from "./prepareGlb";
+import { pointerGrab } from "./pointerGrab";
 
 const { interaction } = buildingConfig;
 
 /** A clickable surface with its own spots, like the welcome board's tiles. */
 export type Surface = {
-  /** What's under the pointer, if anything: a key, its label, and what clicking it does. */
-  hit(e: ThreeEvent<PointerEvent | MouseEvent>): { key: string; label: string; activate: () => void } | null;
+  /**
+   * What's under the pointer, if anything: a key, its label, and what clicking it does, or what
+   * dragging it does (pressing on it grabs the pointer: moving it then drags this, not the view).
+   */
+  hit(e: ThreeEvent<PointerEvent | MouseEvent>): {
+    key: string;
+    label: string;
+    activate?: () => void;
+    drag?: (dxPixels: number) => void;
+  } | null;
   /** Light up the spot with this key (or none). */
   setHovered(key: string | null): void;
 };
@@ -171,13 +180,15 @@ export function Interactive({
     e.stopPropagation();
     usingMouse.current = e.pointerType === "mouse";
     armed.current = canAim(e);
+    // Pressing on something draggable grabs the pointer until it's let go (PlayerControls).
+    if (armed.current) pointerGrab.drag = aimAt(e).spot?.drag ?? null;
   };
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
     if (!armed.current) return; // the click that captured the mouse
-    if (e.delta > interaction.clickTolerancePx) return; // that was a drag to look around
+    if (e.delta > interaction.clickTolerancePx) return; // that was a drag (to look around, or a grab)
     const { button, spot } = aimAt(e);
-    if (spot) spot.activate();
+    if (spot) spot.activate?.();
     else if (button) {
       const item = registry.buttons.get(button);
       if (item) onAction(item.action);
