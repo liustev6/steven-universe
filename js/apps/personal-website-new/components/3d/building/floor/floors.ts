@@ -1,6 +1,7 @@
 import { arc, polyline, v2, type Collider, type Vec2 } from "../common/collision";
 import { BAY_FACE_Z, liftColliders, buildingConfig, OPENING_HALF_W, type AreaLightConfig, type Interactable } from "../common/buildingConfig";
 import type { BeamConfig } from "./about-me/ProjectorBeam";
+import type { HostLookConfig } from "./hostLook";
 
 /**
  * The building's floors. Each is its own page (route) for now: the lift's floor buttons go to
@@ -40,6 +41,10 @@ export type HostPlacement = {
   rig?: { position: [number, number, number]; yawDegrees: number };
   /** Turns its head (and body) to look at you. */
   look: boolean;
+  /** How it looks at you, if not the default (e.g. turning with the chest, to keep a camera on you). */
+  lookTuning?: Partial<HostLookConfig>;
+  /** Props in host.glb to show on this floor (e.g. "Host_camera"); the rest stay hidden. */
+  props?: string[];
 };
 
 export type FloorConfig = {

@@ -10,6 +10,8 @@ import { HostLook } from "./hostLook";
 
 const { assets, host: hostConfig } = buildingConfig;
 const UP = new Vector3(0, 1, 0);
+/** Props in host.glb (Blender: parented to the host's bones), shown only where a floor lists them. */
+const PROPS = ["Host_camera"];
 
 /** The rig's transform as exported (where Blender placed it in the lobby), to put it back. */
 const exported = new WeakMap<Object3D, { position: Vector3; quaternion: Quaternion }>();
@@ -43,11 +45,15 @@ export function Host({ placement, offset }: { placement: HostPlacement; offset: 
       body.position.copy(position);
       body.quaternion.copy(quaternion);
     }
+    for (const name of PROPS) {
+      const prop = host.scene.getObjectByName(name);
+      if (prop) prop.visible = placement.props?.includes(name) ?? false;
+    }
     const clip = AnimationClip.findByName(host.animations, placement.clip);
     if (!clip) throw new Error(`Host clip "${placement.clip}" is missing from the GLB`);
     const mixer = new AnimationMixer(host.scene);
     mixer.clipAction(clip).play(); // loops by default; the clip's last pose matches its first
-    rig.current = { mixer, look: placement.look ? new HostLook(body, hostConfig.look) : null };
+    rig.current = { mixer, look: placement.look ? new HostLook(body, { ...hostConfig.look, ...placement.lookTuning }) : null };
     return () => {
       mixer.stopAllAction();
       mixer.uncacheRoot(host.scene);
