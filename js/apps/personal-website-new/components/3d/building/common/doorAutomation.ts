@@ -35,10 +35,26 @@ export type DoorAutomationConfig = {
  *
  * Opening on approach fires when you arrive, not while you stay: if you close the door with a
  * button while standing near it, it stays closed.
+ *
+ * `holdOpen` overrides the closing for a while (e.g. on arriving at a floor): the door stays open
+ * whoever is near, then closes at once if nobody is, or carries on as usual if someone is.
+ * Closing it with a button ends the hold.
  */
 export class DoorAutomation {
   private wasNear = false;
   private awaySeconds = 0;
+  private holdSeconds = 0;
+
+  /** Keep the door open for `seconds` (it should be open or opening), then decide as usual. */
+  holdOpen(seconds: number) {
+    this.holdSeconds = seconds;
+    this.awaySeconds = 0;
+  }
+
+  /** Seconds left of a hold (0 when there's none). */
+  get holding() {
+    return this.holdSeconds;
+  }
 
   constructor(private readonly config: DoorAutomationConfig) {}
 
@@ -64,6 +80,17 @@ export class DoorAutomation {
     this.wasNear = near;
 
     if (this.config.reopenWhenObstructed && door.isClosing && this.isInDoorway(player)) door.open();
+
+    if (this.holdSeconds > 0) {
+      if (!door.wantsOpen) {
+        this.holdSeconds = 0; // closed with a button: the hold is over
+      } else {
+        this.holdSeconds = Math.max(0, this.holdSeconds - dt);
+        this.awaySeconds = 0;
+        if (this.holdSeconds === 0 && !near) door.close(); // the hold's over and nobody's there
+        return;
+      }
+    }
 
     this.awaySeconds = near || !door.wantsOpen ? 0 : this.awaySeconds + dt;
     if (this.awaySeconds >= this.config.closeAfterSeconds) door.close();

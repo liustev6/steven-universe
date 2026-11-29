@@ -8,6 +8,7 @@ import { AgXToneMapping } from "three";
 import { useInputDevice, useIsPortrait } from "@/hooks/useInputDevice";
 import { BuildingLighting } from "./common/BuildingLighting";
 import { ColliderDebug } from "./common/ColliderDebug";
+import type { DoorAutomation } from "./common/doorAutomation";
 import type { DoorController } from "./common/doorController";
 import { Floor } from "./floor/Floor";
 import { disposeFloor, FloorCache } from "./common/floorCache";
@@ -198,6 +199,7 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
   }, [initial]);
 
   const doorRef = useRef<DoorController | null>(null);
+  const automationRef = useRef<DoorAutomation | null>(null);
   const playerRef = useRef<PlayerHandle | null>(null);
   const busyRef = useRef(false);
   const screenRef = useRef<LiftScreenState | null>(null);
@@ -229,7 +231,11 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
     for (const effect of effects) {
       const door = doorRef.current;
       if (effect.type === "closeDoor") door?.close();
-      else if (effect.type === "openDoor") door?.open();
+      else if (effect.type === "openDoor") {
+        // Arrived (or pressed the floor you're on): stay open a while before deciding to close.
+        door?.open();
+        automationRef.current?.holdOpen(buildingConfig.door.holdOpenSeconds);
+      }
       else if (effect.type === "snapDoorClosed") door?.snapClosed();
       else if (effect.type === "teleport") playerRef.current?.teleport(spawnPose(FLOORS[effect.floor]));
     }
@@ -300,7 +306,7 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
         <BuildingLighting lighting={floor.lighting} doorRef={doorRef} />
         <Interactive hover={device === "mouse"} onHoverChange={setHoverLabel} onHoverAction={onHoverAction} onAction={onAction}>
           <Suspense fallback={null}>
-            <Lift doorRef={doorRef} busyRef={busyRef} screenRef={screenRef} onLoaded={onLiftLoaded} />
+            <Lift doorRef={doorRef} automationRef={automationRef} busyRef={busyRef} screenRef={screenRef} onLoaded={onLiftLoaded} />
           </Suspense>
           {/* Its own boundary, keyed by floor: a floor loading (behind shut doors) leaves the lift up. */}
           <Suspense key={floor.id} fallback={null}>

@@ -150,3 +150,41 @@ describe("buttons and the safety sensor", () => {
     expect(door.state).toBe("open");
   });
 });
+
+describe("holding the door open (arriving at a floor)", () => {
+  const HOLD = doorConfig.holdOpenSeconds;
+
+  beforeEach(() => {
+    automation = new DoorAutomation({ ...doorConfig, playerRadius: player.radius });
+    door = new FakeDoor();
+  });
+
+  it("stays open for the hold with nobody near, then closes at once", () => {
+    door.open();
+    automation.holdOpen(HOLD);
+    stand(HOLD - 0.5, CAR_BACK); // at the back of the car, away from the doorway
+    expect(door.wantsOpen).toBe(true); // well past the usual close-after
+    stand(1, CAR_BACK);
+    expect(door.wantsOpen).toBe(false);
+  });
+
+  it("stays open past the hold while someone is near, then closes as usual once they leave", () => {
+    door.open();
+    automation.holdOpen(HOLD);
+    stand(HOLD + 1, NEAR_LOBBY_SIDE);
+    expect(door.wantsOpen).toBe(true);
+    stand(CLOSE_AFTER + 0.2, AWAY_IN_LOBBY);
+    expect(door.wantsOpen).toBe(false);
+  });
+
+  it("the close button ends the hold", () => {
+    door.open();
+    automation.holdOpen(HOLD);
+    stand(1, CAR_BACK);
+    door.close();
+    stand(0.5, CAR_BACK);
+    expect(door.wantsOpen).toBe(false);
+    expect(automation.holding).toBe(0);
+  });
+});
+

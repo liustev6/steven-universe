@@ -35,11 +35,14 @@ const LIFT_BUTTONS: Record<string, Interactable> = Object.fromEntries(
  */
 export function Lift({
   doorRef,
+  automationRef,
   busyRef,
   screenRef,
   onLoaded,
 }: {
   doorRef: RefObject<DoorController | null>;
+  /** The door's automation, for the building to hold it open (on arriving at a floor). */
+  automationRef: RefObject<DoorAutomation | null>;
   busyRef: RefObject<boolean>;
   /** What the control screen shows (the building keeps it up to date). */
   screenRef: RefObject<LiftScreenState | null>;
@@ -52,6 +55,12 @@ export function Lift({
   useButtons(shell.scene, LIFT_BUTTONS);
   useLiftScreen(shell.scene, screenRef);
   const [automation] = useState(() => new DoorAutomation({ ...doorConfig, playerRadius: player.radius }));
+  useEffect(() => {
+    automationRef.current = automation;
+    return () => {
+      automationRef.current = null;
+    };
+  }, [automation, automationRef]);
 
   useEffect(() => {
     const door = new DoorController(shell.scene, shell.animations, doorConfig);
