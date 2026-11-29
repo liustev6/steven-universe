@@ -14,7 +14,7 @@ import type { NeonLoopConfig } from "./my-server/neon";
  * floor's GLB back so its doorway meets the lift.
  */
 
-export type FloorId = "lobby" | "about-me" | "my-server" | "gallery";
+export type FloorId = "lobby" | "about-me" | "my-server" | "my-projects" | "gallery";
 
 export type FloorLighting = {
   /** Light the room with the GLB's spots (each one costs per-pixel work on every surface). */
@@ -338,6 +338,52 @@ const myServer: FloorConfig = {
   },
 };
 
+// --- Floor 4, My Projects: a long, narrow corridor, 2.8 × 11.6 m (Blender x 51.3–54.1, y 3.9–15.5) ---
+// Its coordinates here: x = blenderX - 52.7, z = 8.0 - blenderY. Four doors a side, each glowing in
+// its own colour with its room number and name (floor4_build.py in the .blend); "My Projects,
+// 2020 | 2027" on the far wall. The doors are for looking at: the wall runs on across them.
+const PROJECTS_HALF_W = 1.4;
+const PROJECTS_END_Z = 8.0 - 15.5; // the far wall
+
+const myProjects: FloorConfig = {
+  id: "my-projects",
+  number: 4,
+  name: "My Projects",
+  route: "/3d/my-projects",
+  asset: "/3d/lobby/floor_4.glb",
+  // The lift's copy in this scene ("F4 Lift (Shell instance)") is 60 m along +X.
+  offset: [buildingConfig.worldOffset[0] - 60, buildingConfig.worldOffset[1], buildingConfig.worldOffset[2]],
+  spawn: v2(0, 1.85), // as in the lobby: looking down the corridor, short of where the lift door opens
+  spawnYaw: 0,
+  colliders: [
+    ...polyline([
+      bay(OPENING_HALF_W),
+      bay(PROJECTS_HALF_W),
+      v2(PROJECTS_HALF_W, PROJECTS_END_Z),
+      v2(-PROJECTS_HALF_W, PROJECTS_END_Z),
+      bay(-PROJECTS_HALF_W),
+      bay(-OPENING_HALF_W),
+    ]),
+  ],
+  interactables: {
+    F4_Door_Button: {
+      action: { type: "door", command: "toggle" },
+      label: "Call the lift",
+      hitArea: ["F4_Door_control_panel"],
+    },
+  },
+  lighting: {
+    // No lights of its own on the web: the doors and signs glow (emissive), and each door's pool of
+    // colour on the floor and walls is painted on ("F4 Door NNN floor / wall / across glow"), where
+    // Blender uses eight area lights that phones couldn't afford. A low fill so the dark walls
+    // and frames read between the doors' colours.
+    glbLights: false,
+    bounceFill: { fromAbove: 0.1, fromBelow: 0.2, color: "#c8c8ff" },
+    environmentIntensity: 0.04, // more, and the glossy floor shows a grey sheen
+    areaLights: [],
+  },
+};
+
 // --- Floor 5, Gallery: a half-round room, radius 6 m round the door wall's middle --------------
 // (Blender x 66.7–78.7, y 3.9–9.9; centre 72.7, 3.9). Its coordinates here: x = blenderX - 72.7,
 // z = 8.0 - blenderY. 30 framed photos on its walls; the host, as a photographer, by the lift.
@@ -404,7 +450,7 @@ const gallery: FloorConfig = {
   },
 };
 
-export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe, "my-server": myServer, gallery };
+export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe, "my-server": myServer, "my-projects": myProjects, gallery };
 
 /** The floor at this address (/3d/home → the lobby), if any. */
 export const floorByRoute = (path: string) => Object.values(FLOORS).find((f) => f.route === path) ?? null;
@@ -414,7 +460,6 @@ export const floorByNumber = (n: number) => Object.values(FLOORS).find((f) => f.
 
 /** The floors planned but not built yet, by their lift button (they show "Coming soon"). */
 const PLANNED: Record<number, string> = {
-  4: "My Projects",
   6: "Fluffy",
 };
 

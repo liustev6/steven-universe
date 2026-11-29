@@ -7,6 +7,7 @@ const lobby = collidersFor(FLOORS.lobby);
 const aboutMe = collidersFor(FLOORS["about-me"]);
 const myServer = collidersFor(FLOORS["my-server"]);
 const gallery = collidersFor(FLOORS.gallery);
+const projects = collidersFor(FLOORS["my-projects"]);
 
 const r = buildingConfig.player.radius;
 const { planeZ: DOOR_Z, roomFaceZ: ROOM_FACE_Z, carFaceZ: CAR_FACE_Z } = buildingConfig.door;
@@ -219,6 +220,27 @@ describe("my-server colliders (the 4.5 × 5 m server room)", () => {
     const { spawn } = FLOORS["my-server"];
     const p = v2(spawn.x, spawn.z);
     moveCircle(p, 0, 0, r, myServer);
+    expect(p).toEqual(spawn);
+    const { openingHalfWidth, roomFaceZ, openWithinLobbySide } = buildingConfig.door;
+    expect(Math.abs(spawn.x) <= openingHalfWidth + r && spawn.z >= roomFaceZ - openWithinLobbySide).toBe(false);
+  });
+});
+
+describe("my-projects colliders (the 2.8 × 11.6 m corridor)", () => {
+  it("stops at its side walls, doors included, and at the far end", () => {
+    expect(walk([0, -2], [1, 0], 5, projects).x).toBeCloseTo(1.4 - r, 3); // past door 002's side
+    expect(walk([0, 2], [-1, 0], 5, projects).x).toBeCloseTo(-1.4 + r, 3); // straight at door 001
+    expect(walk([0, 0], [0, -1], 12, projects).z).toBeCloseTo(-7.5 + r, 3); // the "My Projects" wall
+  });
+
+  it("the open door lets the player into the lift from the corridor", () => {
+    expect(walk([0, 3.0], [0, 1], 10, withDoor(1.03, projects)).z).toBeCloseTo(8.097 - r, 3);
+  });
+
+  it("spawns standing clear, outside the lift door's opening zone", () => {
+    const { spawn } = FLOORS["my-projects"];
+    const p = v2(spawn.x, spawn.z);
+    moveCircle(p, 0, 0, r, projects);
     expect(p).toEqual(spawn);
     const { openingHalfWidth, roomFaceZ, openWithinLobbySide } = buildingConfig.door;
     expect(Math.abs(spawn.x) <= openingHalfWidth + r && spawn.z >= roomFaceZ - openWithinLobbySide).toBe(false);
