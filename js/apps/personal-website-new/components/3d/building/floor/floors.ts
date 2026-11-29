@@ -85,6 +85,8 @@ export type FloorConfig = {
   welcomeBoard?: boolean;
   /** A rainbow neon loop whose colours turn round the room (floor 3). */
   neon?: NeonLoopConfig;
+  /** Office chairs (GLB nodes) you can click to give a spin, as in the 2D site's server room. */
+  spinningChairs?: string[];
 };
 
 /** The wall the lift door sits in, from a corner of the room to the doorway's jamb. */
@@ -320,6 +322,8 @@ const myServer: FloorConfig = {
   // Lying on the bed, knees up, hands behind his head ("F3 Host rig" in Blender: 31.546, 6.725,
   // 0.768, laid on its back: -90° about X), playing "LieBed". The bed's collider covers him.
   host: { clip: "LieBed", rig: { position: [31.546, 0.768, -6.725], yawDegrees: 0, pitchDegrees: -90 }, look: false },
+  // The desk's gaming chair: click it to spin it (its collider is a circle, so it can turn freely).
+  spinningChairs: ["F3_Gaming_chair"],
   neon: {
     material: "Server room | Neon strip",
     lapSeconds: 8,

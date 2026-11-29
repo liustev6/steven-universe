@@ -11,6 +11,7 @@ import { buildingConfig } from "../common/buildingConfig";
 import { prepareGlb } from "../common/prepareGlb";
 import { ProjectorBeam } from "./about-me/ProjectorBeam";
 import { NeonLoop } from "./my-server/NeonLoop";
+import { SpinningChair } from "./SpinningChair";
 import { useWelcomeBoard } from "./lobby/useWelcomeBoard";
 import { CLASSIC_HREF, GITHUB_REPO, type Tile, type TileId } from "./lobby/welcomeBoard";
 
@@ -94,6 +95,7 @@ export function Floor({
       )}
       {floor.host && <Host placement={floor.host} offset={floor.offset} />}
       {floor.neon && <NeonLoop root={gltf.scene} neon={floor.neon} />}
+      {floor.spinningChairs?.map((name) => <SpinningChair key={name} root={gltf.scene} name={name} />)}
     </>
   );
 }
