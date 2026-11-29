@@ -13,7 +13,7 @@ import type { DoorController } from "./common/doorController";
 import { Floor } from "./floor/Floor";
 import { disposeFloor, FloorCache } from "./common/floorCache";
 import { FloorManager, type FloorEffect } from "./common/floorManager";
-import { collidersFor, floorByNumber, floorByRoute, FLOORS, type FloorId } from "./floor/floors";
+import { collidersFor, floorByNumber, floorByRoute, FLOORS, LIFT_FLOORS, type FloorId } from "./floor/floors";
 import { Interactive } from "./common/interaction";
 import { NO_MOVE, type MoveInput } from "./common/joystick";
 import { Lift } from "./common/Lift";
@@ -80,11 +80,8 @@ function SceneReady({ onReady }: { onReady: () => void }) {
   return null;
 }
 
-/** Every lift button, 1–6, named after its floor if it's built. */
-const SCREEN_FLOORS: LiftScreenState["floors"] = [1, 2, 3, 4, 5, 6].map((n) => {
-  const floor = floorByNumber(n);
-  return { number: n, name: floor?.name ?? "", built: floor !== null };
-});
+/** Every lift button, 1–6, with its floor's name (built or still to come). */
+const SCREEN_FLOORS: LiftScreenState["floors"] = LIFT_FLOORS;
 
 /**
  * Runs the floor manager every frame: carries out what it asks (the doors, moving the player, the

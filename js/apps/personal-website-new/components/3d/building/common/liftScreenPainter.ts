@@ -198,10 +198,8 @@ export class LiftScreenPainter {
       c.save();
       c.globalAlpha = f.built ? 1 : 0.45;
       text(c, String(f.number), r.x + r.w / 2, r.y + 70, sans(300), 200, isHere ? ACCENT : INK, { align: "center" });
-      text(c, f.built ? f.name : "Coming soon", r.x + r.w / 2, r.y + r.h - 100, f.built ? sans(500) : mono, f.built ? 44 : 28, f.built ? SOFT : MUTED, {
-        align: "center",
-        tracking: f.built ? 0 : 0.08,
-      });
+      text(c, f.name, r.x + r.w / 2, r.y + r.h - (f.built ? 100 : 128), sans(500), 44, SOFT, { align: "center" });
+      if (!f.built) text(c, "COMING SOON", r.x + r.w / 2, r.y + r.h - 70, mono, 22, MUTED, { align: "center", tracking: 0.14 });
       c.restore();
     }
 
@@ -221,7 +219,7 @@ export class LiftScreenPainter {
       c.save();
       c.globalAlpha = f.built ? 1 : 0.45;
       text(c, String(f.number), 2050, y + 26, mono, 40, SOFT);
-      text(c, f.built ? f.name : "—", 2110, y + 30, sans(500), 36, SOFT);
+      text(c, f.name, 2110, y + 30, sans(500), 36, SOFT);
       c.restore();
     });
     const from = rowTop(s.current);

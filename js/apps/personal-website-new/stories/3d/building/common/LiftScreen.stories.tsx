@@ -8,10 +8,10 @@ const fonts = { sans: sans.style.fontFamily, mono: mono.style.fontFamily };
 const FLOORS: LiftScreenState["floors"] = [
   { number: 1, name: "Lobby", built: true },
   { number: 2, name: "About me", built: true },
-  { number: 3, name: "", built: false },
-  { number: 4, name: "", built: false },
-  { number: 5, name: "", built: false },
-  { number: 6, name: "", built: false },
+  { number: 3, name: "My Server", built: false },
+  { number: 4, name: "My Projects", built: false },
+  { number: 5, name: "Gallery", built: false },
+  { number: 6, name: "Fluffy", built: false },
 ];
 
 /** The lift's control screen, as the car shows it (drawn by the painter), at half size. */

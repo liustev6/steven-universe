@@ -233,5 +233,19 @@ export const floorByRoute = (path: string) => Object.values(FLOORS).find((f) => 
 /** The floor a lift button goes to, if it's built yet. */
 export const floorByNumber = (n: number) => Object.values(FLOORS).find((f) => f.number === n) ?? null;
 
+/** The floors planned but not built yet, by their lift button (they show "Coming soon"). */
+const PLANNED: Record<number, string> = {
+  3: "My Server",
+  4: "My Projects",
+  5: "Gallery",
+  6: "Fluffy",
+};
+
+/** Every lift button, 1–6: the floor's name, and whether it's built yet. */
+export const LIFT_FLOORS = [1, 2, 3, 4, 5, 6].map((n) => {
+  const floor = floorByNumber(n);
+  return { number: n, name: floor?.name ?? PLANNED[n] ?? `Floor ${n}`, built: floor !== null };
+});
+
 /** Everything the player can't walk through on a floor (not counting the door panels). */
 export const collidersFor = (floor: FloorConfig): Collider[] => [...floor.colliders, ...liftColliders];

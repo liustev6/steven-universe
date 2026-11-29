@@ -5,7 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
 import { DoorAutomation } from "./doorAutomation";
 import { DoorController } from "./doorController";
-import { floorByNumber } from "../floor/floors";
+import { LIFT_FLOORS } from "../floor/floors";
 import { useButtons } from "./interaction";
 import type { LiftScreenState } from "./liftScreenPainter";
 import { buildingConfig, type Interactable } from "./buildingConfig";
@@ -21,8 +21,9 @@ const LIFT_BUTTONS: Record<string, Interactable> = Object.fromEntries(
   Object.entries(buildingConfig.interactables).map(([name, item]) => {
     if (item.action.type !== "floor") return [name, item];
     const n = item.action.floor;
-    const floor = floorByNumber(n);
-    return [name, { ...item, label: floor ? `Floor ${n} · ${floor.name}` : `Floor ${n} (coming soon)` }];
+    const floor = LIFT_FLOORS.find((f) => f.number === n);
+    const label = floor ? `Floor ${n} · ${floor.name}${floor.built ? "" : " (coming soon)"}` : `Floor ${n}`;
+    return [name, { ...item, label }];
   }),
 );
 
