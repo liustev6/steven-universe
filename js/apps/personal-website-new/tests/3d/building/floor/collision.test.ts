@@ -5,6 +5,7 @@ import { doorPanelColliders, buildingConfig } from "@/components/3d/building/com
 
 const lobby = collidersFor(FLOORS.lobby);
 const aboutMe = collidersFor(FLOORS["about-me"]);
+const myServer = collidersFor(FLOORS["my-server"]);
 const gallery = collidersFor(FLOORS.gallery);
 
 const r = buildingConfig.player.radius;
@@ -185,6 +186,39 @@ describe("gallery colliders (the half-round room, radius 6 m)", () => {
     const { spawn } = FLOORS.gallery;
     const p = v2(spawn.x, spawn.z);
     moveCircle(p, 0, 0, r, gallery);
+    expect(p).toEqual(spawn);
+    const { openingHalfWidth, roomFaceZ, openWithinLobbySide } = buildingConfig.door;
+    expect(Math.abs(spawn.x) <= openingHalfWidth + r && spawn.z >= roomFaceZ - openWithinLobbySide).toBe(false);
+  });
+});
+
+describe("my-server colliders (the 4.5 × 5 m server room)", () => {
+  it("stops at the far wall in the open middle, one radius in", () => {
+    expect(walk([-0.3, 1.5], [0, -1], 5, myServer).z).toBeCloseTo(-0.9 + r, 2);
+  });
+
+  it("keeps you off the bed on the left", () => {
+    // Walking left across the room at the bed's middle stops at its room-side edge.
+    expect(walk([0, 0.25], [-1, 0], 4, myServer).x).toBeCloseTo(-0.6 + r, 2);
+  });
+
+  it("keeps you out from behind the desk", () => {
+    // Along the right wall toward the far wall: stopped at the end of the desk's right-wall arm.
+    expect(walk([1.9, 2.0], [0, -1], 4, myServer).z).toBeCloseTo(0.7 + r, 2);
+    // Toward the far wall in front of its far-wall arm (left of the chair): stopped at its front edge.
+    expect(walk([0.4, 1.0], [0, -1], 4, myServer).z).toBeGreaterThanOrEqual(-0.29 + r - 0.01);
+  });
+
+  it("walks round the desk's chair, not through", () => {
+    const { center, radius } = FLOORS["my-server"].colliders.at(-1) as { center: { x: number; z: number }; radius: number };
+    const p = walk([center.x, center.z + 1.5], [0, -1], 3, myServer);
+    expect(Math.hypot(p.x - center.x, p.z - center.z)).toBeGreaterThanOrEqual(radius + r - 0.01);
+  });
+
+  it("spawns standing clear, outside the lift door's opening zone", () => {
+    const { spawn } = FLOORS["my-server"];
+    const p = v2(spawn.x, spawn.z);
+    moveCircle(p, 0, 0, r, myServer);
     expect(p).toEqual(spawn);
     const { openingHalfWidth, roomFaceZ, openWithinLobbySide } = buildingConfig.door;
     expect(Math.abs(spawn.x) <= openingHalfWidth + r && spawn.z >= roomFaceZ - openWithinLobbySide).toBe(false);

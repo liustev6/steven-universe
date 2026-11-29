@@ -10,6 +10,7 @@ import { HostLook } from "./hostLook";
 
 const { assets, host: hostConfig } = buildingConfig;
 const UP = new Vector3(0, 1, 0);
+const ACROSS = new Vector3(1, 0, 0);
 /** Props in host.glb (Blender: parented to the host's bones), shown only where a floor lists them. */
 const PROPS = ["Host_camera"];
 
@@ -18,9 +19,9 @@ const exported = new WeakMap<Object3D, { position: Vector3; quaternion: Quaterni
 
 /**
  * The host (host.glb), as a floor places it (floors.ts): the receptionist behind the lobby's desk,
- * looking at you; sitting on the theatre's sofa, watching the screen. One GLB, cached and shared:
- * whichever floor you're on moves its rig into place and plays its clip (Idle, Sit: one NLA track
- * each in Blender).
+ * looking at you; sitting on the theatre's sofa, watching the screen; lying on the server room's
+ * bed; the gallery's photographer. One GLB, cached and shared: whichever floor you're on moves its
+ * rig into place and plays its clip (Idle, Sit, LieBed, Photo: one NLA track each in Blender).
  *
  * Never hit-tested: posing all ~25k of its vertices on the CPU for every pointer move costs a lot,
  * and nothing about the host is clickable (it doesn't hide what's behind it either).
@@ -39,7 +40,9 @@ export function Host({ placement, offset }: { placement: HostPlacement; offset: 
     // Where this floor wants it (as its Blender copy stands), or where Blender placed it.
     if (placement.rig) {
       body.position.set(...placement.rig.position);
-      body.quaternion.setFromAxisAngle(UP, (placement.rig.yawDegrees * Math.PI) / 180);
+      // Pitch first, then yaw: Blender's XYZ order (its Z is Y here).
+      const pitch = new Quaternion().setFromAxisAngle(ACROSS, ((placement.rig.pitchDegrees ?? 0) * Math.PI) / 180);
+      body.quaternion.setFromAxisAngle(UP, (placement.rig.yawDegrees * Math.PI) / 180).multiply(pitch);
     } else {
       const { position, quaternion } = exported.get(body)!;
       body.position.copy(position);

@@ -2,6 +2,7 @@ import { arc, polyline, v2, type Collider, type Vec2 } from "../common/collision
 import { BAY_FACE_Z, liftColliders, buildingConfig, OPENING_HALF_W, type AreaLightConfig, type Interactable } from "../common/buildingConfig";
 import type { BeamConfig } from "./about-me/ProjectorBeam";
 import type { HostLookConfig } from "./hostLook";
+import type { NeonLoopConfig } from "./my-server/neon";
 
 /**
  * The building's floors. Each is its own page (route) for now: the lift's floor buttons go to
@@ -13,7 +14,7 @@ import type { HostLookConfig } from "./hostLook";
  * floor's GLB back so its doorway meets the lift.
  */
 
-export type FloorId = "lobby" | "about-me" | "gallery";
+export type FloorId = "lobby" | "about-me" | "my-server" | "gallery";
 
 export type FloorLighting = {
   /** Light the room with the GLB's spots (each one costs per-pixel work on every surface). */
@@ -31,14 +32,17 @@ export type FloorLighting = {
 
 /** Where the host (host.glb) is on a floor, and what it's doing. */
 export type HostPlacement = {
-  /** The clip it plays (an NLA track on "Host v5 rig" in Blender): "Idle", "Sit". */
+  /** The clip it plays (an NLA track on "Host v5 rig" in Blender): "Idle", "Sit", "Photo", "LieBed". */
   clip: string;
   /**
    * Where its rig goes, in the GLB's coordinates (glTF, Y up: x = blenderX, y = blenderZ,
    * z = -blenderY), and which way it faces (degrees about Y, as Blender's Z rotation): as its copy
    * stands in that floor's Blender scene. Unset: where Blender placed it (the lobby).
+   * `pitchDegrees` tips it about X first (as Blender's X rotation): -90 lays it on its back, head
+   * to -Z. (Lying down is the rig's rotation, not its bones': the rig is scaled 2.067 across but
+   * 1.95 up, so laying the bones down inside it would stretch him 6%.)
    */
-  rig?: { position: [number, number, number]; yawDegrees: number };
+  rig?: { position: [number, number, number]; yawDegrees: number; pitchDegrees?: number };
   /** Turns its head (and body) to look at you. */
   look: boolean;
   /** How it looks at you, if not the default (e.g. turning with the chest, to keep a camera on you). */
@@ -79,6 +83,8 @@ export type FloorConfig = {
   host?: HostPlacement;
   /** The lobby's live welcome board. */
   welcomeBoard?: boolean;
+  /** A rainbow neon loop whose colours turn round the room (floor 3). */
+  neon?: NeonLoopConfig;
 };
 
 /** The wall the lift door sits in, from a corner of the room to the doorway's jamb. */
@@ -230,6 +236,103 @@ const aboutMe: FloorConfig = {
   },
 };
 
+// --- Floor 3, My Server: a neon-lit bedroom-office, 4.5 × 5 m (Blender x 30.45–34.95, y 3.9–8.9) --
+// Its coordinates here: x = blenderX - 32.7, z = 8.0 - blenderY. A bed on the left (its head at the
+// far wall), an L-shaped desk in the far right corner (curved round its chair), a whiteboard on the
+// right wall; no ceiling light: a rainbow neon tube round the top of the walls lights it.
+const SERVER_HALF_W = 2.25;
+const SERVER_BACK_Z = -0.9; // the far wall
+/** The desk's chair, where its curves are centred ("F3 Gaming chair", Blender 33.8, 7.75). */
+const SERVER_SEAT = v2(33.8 - 32.7, 8.0 - 7.75);
+
+const myServer: FloorConfig = {
+  id: "my-server",
+  number: 3,
+  name: "My Server",
+  route: "/3d/my-server",
+  asset: "/3d/lobby/floor_3.glb",
+  // The lift's copy in this scene ("F3 Lift (Shell instance)") is 40 m along +X.
+  offset: [buildingConfig.worldOffset[0] - 40, buildingConfig.worldOffset[1], buildingConfig.worldOffset[2]],
+  spawn: v2(0, 1.85), // as in the lobby: facing the far wall (bed left, desk right), short of the door's opening
+  spawnYaw: 0,
+  colliders: [
+    // From the right jamb round the room to the left jamb.
+    ...polyline([
+      bay(OPENING_HALF_W),
+      bay(SERVER_HALF_W),
+      v2(SERVER_HALF_W, SERVER_BACK_Z),
+      v2(-SERVER_HALF_W, SERVER_BACK_Z),
+      bay(-SERVER_HALF_W),
+      bay(-OPENING_HALF_W),
+    ]),
+    // The bed (a California queen, 1.52 × 2.13 m mattress, its frame and the duvet's overhang).
+    { kind: "roundedBox", center: v2(-1.415, 0.245), half: v2(0.815, 1.125), cornerRadius: 0.02 },
+    // The desk: its arm along the far wall (2 m) and along the right wall (1.6 m, the PC on it)...
+    { kind: "roundedBox", center: v2(1.245, -0.59), half: v2(0.995, 0.3), cornerRadius: 0.01 },
+    { kind: "roundedBox", center: v2(1.94, 0.205), half: v2(0.3, 0.495), cornerRadius: 0.01 },
+    // ...the corner its inner edge curves into (a 0.55 m radius round the chair)...
+    { kind: "roundedBox", center: v2(1.585, -0.235), half: v2(0.065, 0.065), cornerRadius: 0 },
+    // ...and the chair.
+    { kind: "circle", center: SERVER_SEAT, radius: 0.36 },
+  ],
+  interactables: {
+    F3_Door_Button: {
+      action: { type: "door", command: "toggle" },
+      label: "Call the lift",
+      hitArea: ["F3_Door_control_panel"],
+    },
+  },
+  lighting: {
+    glbLights: false, // its one GLB light (the PC's glow, 4 W) isn't worth a light's cost
+    // Blender's world is a 0.12 grey; the neon does most of the lighting.
+    bounceFill: { fromAbove: 0.03, fromBelow: 0.15, color: "#ffffff" },
+    environmentIntensity: 0.05,
+    areaLights: [
+      // Under the neon tube, one per wall, tilted 45° down into the room. Their colours here are
+      // where the rainbow starts; NeonLoop turns them with it.
+      ...(
+        [
+          ["F3 Neon light (lift wall)", [0, 2.925, 4.07], [0, 2.218, 3.363], 4.44, 44.4, [1, 0.727, 0]],
+          ["F3 Neon light (right wall)", [2.22, 2.925, 1.6], [1.513, 2.218, 1.6], 4.94, 49.4, [0, 1, 0.238]],
+          ["F3 Neon light (far wall)", [0, 2.925, -0.87], [0, 2.218, -0.163], 4.44, 44.4, [0, 0.273, 1]],
+          ["F3 Neon light (left wall)", [-2.22, 2.925, 1.6], [-1.513, 2.218, 1.6], 4.94, 49.4, [1, 0, 0.784]],
+        ] as const
+      ).map(([name, position, target, width, blenderWatts, color]): AreaLightConfig => ({
+        name,
+        position: [...position],
+        target: [...target],
+        width,
+        height: 0.04,
+        blenderWatts,
+        color: [...color],
+      })),
+      {
+        name: "F3 Monitor glow", // the ultrawide's light on the chair and desk
+        position: [1.765, 1.077, -0.415],
+        target: [1.058, 1.077, 0.292],
+        width: 1.0,
+        height: 0.3,
+        blenderWatts: 10,
+        color: [0.75, 0.88, 1],
+      },
+    ],
+  },
+  // Lying on the bed, knees up, hands behind his head ("F3 Host rig" in Blender: 31.546, 6.725,
+  // 0.768, laid on its back: -90° about X), playing "LieBed". The bed's collider covers him.
+  host: { clip: "LieBed", rig: { position: [31.546, 0.768, -6.725], yawDegrees: 0, pitchDegrees: -90 }, look: false },
+  neon: {
+    material: "Server room | Neon strip",
+    lapSeconds: 8,
+    // Each light's stretch, as a fraction of the way round the loop (from the lift wall's left end).
+    lights: [
+      { name: "F3 Neon light (lift wall)", loopU: 0.121 },
+      { name: "F3 Neon light (right wall)", loopU: 0.373 },
+      { name: "F3 Neon light (far wall)", loopU: 0.621 },
+      { name: "F3 Neon light (left wall)", loopU: 0.869 },
+    ],
+  },
+};
+
 // --- Floor 5, Gallery: a half-round room, radius 6 m round the door wall's middle --------------
 // (Blender x 66.7–78.7, y 3.9–9.9; centre 72.7, 3.9). Its coordinates here: x = blenderX - 72.7,
 // z = 8.0 - blenderY. 30 framed photos on its walls; the host, as a photographer, by the lift.
@@ -296,7 +399,7 @@ const gallery: FloorConfig = {
   },
 };
 
-export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe, gallery };
+export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe, "my-server": myServer, gallery };
 
 /** The floor at this address (/3d/home → the lobby), if any. */
 export const floorByRoute = (path: string) => Object.values(FLOORS).find((f) => f.route === path) ?? null;
@@ -306,7 +409,6 @@ export const floorByNumber = (n: number) => Object.values(FLOORS).find((f) => f.
 
 /** The floors planned but not built yet, by their lift button (they show "Coming soon"). */
 const PLANNED: Record<number, string> = {
-  3: "My Server",
   4: "My Projects",
   6: "Fluffy",
 };

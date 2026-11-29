@@ -10,6 +10,7 @@ import { Host } from "./Host";
 import { buildingConfig } from "../common/buildingConfig";
 import { prepareGlb } from "../common/prepareGlb";
 import { ProjectorBeam } from "./about-me/ProjectorBeam";
+import { NeonLoop } from "./my-server/NeonLoop";
 import { useWelcomeBoard } from "./lobby/useWelcomeBoard";
 import { CLASSIC_HREF, GITHUB_REPO, type Tile, type TileId } from "./lobby/welcomeBoard";
 
@@ -26,7 +27,8 @@ function runTile(id: TileId) {
 
 /**
  * One floor of the building: its GLB moved into place, its call button, and its extras (the
- * welcome board and the host on the lobby, the projector beam in the theatre). Mounted while it's
+ * welcome board and the host on the lobby, the projector beam in the theatre, the server room's
+ * turning neon). Mounted while it's
  * the floor you're on; unmounting takes all of it away, buttons included.
  *
  * It suspends while its files download, so wrap it in its own Suspense: the lift stays up round
@@ -91,6 +93,7 @@ export function Floor({
         </group>
       )}
       {floor.host && <Host placement={floor.host} offset={floor.offset} />}
+      {floor.neon && <NeonLoop root={gltf.scene} neon={floor.neon} />}
     </>
   );
 }
