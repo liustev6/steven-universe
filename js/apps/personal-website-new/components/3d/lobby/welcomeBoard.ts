@@ -11,7 +11,7 @@
 export const BOARD = { width: 1390, height: 540 };
 
 export const GITHUB_REPO = "https://github.com/liustev6/steven-universe";
-export const CLASSIC_HREF = "/";
+export const CLASSIC_HREF = "/2d";
 /** Plain text, "AT" for the @, as on the 2D site. */
 export const EMAIL_TEXT = "Liuhongyuan2001 AT gmail.com";
 

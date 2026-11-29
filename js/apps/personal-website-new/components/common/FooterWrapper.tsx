@@ -8,14 +8,14 @@ import Footer from './Footer';
  * based on current route
  *
  * Chatbot is hidden on:
- * - /server page (3D interactive experience)
- * - /stevenAi page (full Steven AI chat interface)
+ * - /2d/server page (3D interactive experience)
+ * - /2d/stevenAi page (full Steven AI chat interface)
  */
 export default function FooterWrapper() {
     const pathname = usePathname();
 
     // Hide chatbot on specific pages
-    const shouldHideFooter = pathname.startsWith('/server');
+    const shouldHideFooter = pathname.startsWith('/2d/server');
 
     if (shouldHideFooter) {
         return null;

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { mono, sans } from "@/components/prototype/lobby/lobbyFonts";
-import { BOARD, type TileId } from "@/components/prototype/lobby/welcomeBoard";
-import { loadBoardFonts, WelcomeBoardPainter } from "@/components/prototype/lobby/welcomeBoardPainter";
+import { mono, sans } from "@/components/3d/lobby/lobbyFonts";
+import { BOARD, type TileId } from "@/components/3d/lobby/welcomeBoard";
+import { loadBoardFonts, WelcomeBoardPainter } from "@/components/3d/lobby/welcomeBoardPainter";
 
 const fonts = { sans: sans.style.fontFamily, mono: mono.style.fontFamily };
 
@@ -33,7 +33,7 @@ function WelcomeBoardTexture({ time, hovered = null }: { time?: Date; hovered?: 
 }
 
 const meta = {
-  title: "Prototype/Lobby/Welcome screen (texture)",
+  title: "3D/Lobby/Welcome screen (texture)",
   component: WelcomeBoardTexture,
   parameters: { layout: "fullscreen" },
   argTypes: {

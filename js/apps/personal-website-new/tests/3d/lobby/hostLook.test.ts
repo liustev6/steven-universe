@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Object3D, Vector3 } from "three";
-import { bodyShouldTurn, headAim, HostLook, wrapAngle } from "@/components/prototype/lobby/hostLook";
-import { lobbyConfig } from "@/components/prototype/lobby/lobbyConfig";
+import { bodyShouldTurn, headAim, HostLook, wrapAngle } from "@/components/3d/lobby/hostLook";
+import { lobbyConfig } from "@/components/3d/lobby/lobbyConfig";
 
 const cfg = {
   ...lobbyConfig.host.look,

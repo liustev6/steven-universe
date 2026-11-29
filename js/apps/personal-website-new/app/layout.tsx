@@ -36,9 +36,9 @@ export const metadata: Metadata = {
 
 /**
  * The root layout: only the document. Each part of the site brings its own chrome:
- * - app/(site)/      the current website (loader, neon trail, navbar, footer, chatbot)
- * - app/prototype/   the new website's prototype, built from a clean page
- * A route group's folder name, "(site)", never appears in URLs.
+ * - app/page.tsx  the landing page (/): the intro, then a choice of 2D or 3D
+ * - app/2d/       the 2D website (neon trail, navbar, footer, chatbot)
+ * - app/3d/       the 3D website (the walkable lobby), full screen
  */
 export default function RootLayout({
   children,

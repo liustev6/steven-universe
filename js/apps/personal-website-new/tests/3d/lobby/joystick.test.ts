@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stickToMove } from "@/components/prototype/lobby/joystick";
+import { stickToMove } from "@/components/3d/lobby/joystick";
 
 const R = 50;
 const DZ = 0.2;

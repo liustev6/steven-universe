@@ -61,9 +61,9 @@ export type AreaLightConfig = {
 
 export const lobbyConfig = {
   assets: {
-    shell: "/prototype/lobby/shell.glb",
-    floor: "/prototype/lobby/floor_1.glb",
-    host: "/prototype/lobby/host.glb",
+    shell: "/3d/lobby/shell.glb",
+    floor: "/3d/lobby/floor_1.glb",
+    host: "/3d/lobby/host.glb",
   },
   /** Moves the Blender-exported scene so the room centre sits at the origin. */
   worldOffset: [7.3, 0, 8.0] as [number, number, number],

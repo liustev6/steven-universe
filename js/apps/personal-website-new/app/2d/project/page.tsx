@@ -146,7 +146,7 @@ export default function Project() {
                                     githubLink="https://github.com/CampusEatsUofT"
                                     tags={['Mobile App', 'Website', 'Business/Startup', 'UI/UX Design']}
                                     onDetailClick={() => {
-                                        router.push('/campusEats');
+                                        router.push('/2d/campusEats');
                                     }}
                                 />
                             </FadeIn>
@@ -163,7 +163,7 @@ export default function Project() {
                                     githubLink="https://github.com/Yuanxyyds/machine-learning/tree/main/llama3.2"
                                     tags={['Machine Learning', 'LLM Finetuning', 'RAG']}
                                     onDetailClick={() => {
-                                        router.push('/stevenAi');
+                                        router.push('/2d/stevenAi');
                                     }}
                                 />
                             </FadeIn>
@@ -193,7 +193,7 @@ export default function Project() {
                                     tags={['3D Modeling', 'Blender', 'Three.js']}
                                     detailText="Visit"
                                     onDetailClick={() => {
-                                        router.push('/server');
+                                        router.push('/2d/server');
                                     }}
                                 />
                             </FadeIn>
@@ -209,7 +209,7 @@ export default function Project() {
                                     githubLink="https://github.com/Yuanxyyds/machine-learning/tree/main/food-101"
                                     tags={['Deep Learning', 'CNN']}
                                     onDetailClick={() => {
-                                        router.push('/foodImageClassify');
+                                        router.push('/2d/foodImageClassify');
                                     }}
                                 />
                             </FadeIn>
@@ -242,7 +242,7 @@ export default function Project() {
                                     detailText="TEP Unavailable"
                                     tags={['Machine Learning', 'RAG', 'Research']}
                                     onDetailClick={() => {
-                                        router.push('/mentorAi');
+                                        router.push('/2d/mentorAi');
                                     }}
                                 />
                             </FadeIn>
@@ -302,7 +302,7 @@ export default function Project() {
                                     shortDescription="Built a Python model to estimate climate data, then added a Django backend hosted on AWS to enable web-based user interaction for the CSC110 final project."
                                     tags={['Regression', 'Django', 'AWS']}
                                     onDetailClick={() => {
-                                        router.push('/landSink');
+                                        router.push('/2d/landSink');
                                     }}
                                 />
                             </FadeIn>

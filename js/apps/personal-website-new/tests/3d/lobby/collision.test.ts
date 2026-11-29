@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { arc, moveCircle, polyline, v2, type Collider } from "@/components/prototype/lobby/collision";
-import { doorPanelColliders, lobbyConfig, staticColliders } from "@/components/prototype/lobby/lobbyConfig";
+import { arc, moveCircle, polyline, v2, type Collider } from "@/components/3d/lobby/collision";
+import { doorPanelColliders, lobbyConfig, staticColliders } from "@/components/3d/lobby/lobbyConfig";
 
 const r = lobbyConfig.player.radius;
 const { planeZ: DOOR_Z, roomFaceZ: ROOM_FACE_Z, carFaceZ: CAR_FACE_Z } = lobbyConfig.door;

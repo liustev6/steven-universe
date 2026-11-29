@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
-import { LOBBY_SCREEN_SIZE, LobbyWelcomeScreen } from "@/components/prototype/lobby/LobbyWelcomeScreen";
+import { LOBBY_SCREEN_SIZE, LobbyWelcomeScreen } from "@/components/3d/lobby/LobbyWelcomeScreen";
 
 /** Shrinks the screen to fit the canvas width (never enlarges it past its drawn size). */
 function FitToWidth({ children }: { children: ReactNode }) {
@@ -25,7 +25,7 @@ function FitToWidth({ children }: { children: ReactNode }) {
 }
 
 const meta = {
-  title: "Prototype/Lobby/Welcome screen",
+  title: "3D/Lobby/Welcome screen",
   component: LobbyWelcomeScreen,
   parameters: { layout: "padded" },
   decorators: [

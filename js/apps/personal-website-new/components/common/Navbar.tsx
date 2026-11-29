@@ -36,10 +36,10 @@ function NavBar() {
   }, []);
 
   const navItems = [
-    { href: "/", icon: AiOutlineHome, label: "Home" },
-    { href: "/server", icon: TbServer2, label: "Server" },
-    { href: "/project", icon: AiOutlineFundProjectionScreen, label: "Projects" },
-    { href: "/resume", icon: CgFileDocument, label: "Resume" },
+    { href: "/2d", icon: AiOutlineHome, label: "Home" },
+    { href: "/2d/server", icon: TbServer2, label: "Server" },
+    { href: "/2d/project", icon: AiOutlineFundProjectionScreen, label: "Projects" },
+    { href: "/2d/resume", icon: CgFileDocument, label: "Resume" },
   ];
 
   return (
@@ -49,7 +49,7 @@ function NavBar() {
 
       <div className="flex items-center justify-between w-full">
         {/* Brand */}
-        <Link href="/" className="text-white font-bold text-xl no-underline">
+        <Link href="/2d" className="text-white font-bold text-xl no-underline">
           STEV.LIU
         </Link>
 
