@@ -163,8 +163,9 @@ export const buildingConfig = {
     /** Once open, the door closes after this long with nobody that close. */
     closeAfterSeconds: 1.5,
     /**
-     * Arriving at a floor (or pressing the floor you're on), the door stays open this long
-     * whoever is near, then closes at once if nobody is near it (DoorAutomation.holdOpen).
+     * Whenever someone opens the door (arriving at a floor, pressing the floor you're on, a call
+     * button on a landing, the lift's Open), it stays open this long whoever is near, then closes
+     * at once if nobody is near it (DoorAutomation.holdOpen). Walking up to it opens it without.
      */
     holdOpenSeconds: 5,
     /** Like a real lift: a closing door re-opens if someone is standing in it. */

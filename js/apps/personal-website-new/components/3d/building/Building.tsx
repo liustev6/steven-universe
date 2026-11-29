@@ -226,21 +226,27 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
     () => false,
   );
 
+  /**
+   * Open the lift door and hold it open a while before deciding to close (door.holdOpenSeconds):
+   * for every open someone asked for (arriving, a call button, the lift's Open), not for walking
+   * up to it.
+   */
+  const openAndHold = useCallback(() => {
+    doorRef.current?.open();
+    automationRef.current?.holdOpen(buildingConfig.door.holdOpenSeconds);
+  }, []);
+
   /** Carry out what the floor manager asks: the doors and the player (React state follows in Director). */
   const apply = useCallback((effects: FloorEffect[]) => {
     for (const effect of effects) {
       const door = doorRef.current;
       if (effect.type === "closeDoor") door?.close();
-      else if (effect.type === "openDoor") {
-        // Arrived (or pressed the floor you're on): stay open a while before deciding to close.
-        door?.open();
-        automationRef.current?.holdOpen(buildingConfig.door.holdOpenSeconds);
-      }
+      else if (effect.type === "openDoor") openAndHold(); // arrived, or pressed the floor you're on
       else if (effect.type === "snapDoorClosed") door?.snapClosed();
       else if (effect.type === "teleport") playerRef.current?.teleport(spawnPose(FLOORS[effect.floor]));
     }
     busyRef.current = manager.busy;
-  }, [manager]);
+  }, [manager, openAndHold]);
 
   // The address changed: a lift button pushed it (the manager is already on its way), or back,
   // forward or a link did (ride if you're in the lift, fade if you're in a room).
@@ -259,7 +265,12 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
 
   const onAction = (action: InteractionAction) => {
     if (action.type === "door") {
-      if (!manager.busy) doorRef.current?.[action.command]();
+      const door = doorRef.current;
+      if (manager.busy || !door) return;
+      // A call button toggles: it opens a door that's closed or closing.
+      const opens = action.command === "open" || (action.command === "toggle" && !door.wantsOpen);
+      if (opens) openAndHold();
+      else door[action.command]();
       return;
     }
     const target = floorByNumber(action.floor);
