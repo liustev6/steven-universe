@@ -88,11 +88,19 @@ export default function LobbyExperience() {
       >
         <color attach="background" args={[render.background]} />
         {/*
-          Every 2.5 s, the quality steps 0.1 down if the frame rate was mostly low, or up if it was
-          mostly at the display's refresh rate. Only real changes are acted on: the monitor also
-          reports "incline" while already at full quality, which is why it's not used as a toggle.
+          The frame rate is averaged over one window of render.resolution.sampleMs: under minFps,
+          quality steps 0.1 down; within 90% of the display's refresh rate (the fastest window
+          seen), 0.1 up. Only real changes are acted on: the monitor also reports "incline" while
+          already at full quality, which is why it's not used as a toggle.
         */}
-        <PerformanceMonitor factor={1} step={0.1} onChange={({ factor }) => setQuality(Math.round(factor * 10) / 10)} />
+        <PerformanceMonitor
+          factor={1}
+          step={0.1}
+          ms={render.resolution.sampleMs}
+          iterations={1}
+          bounds={(refreshRate) => [render.resolution.minFps, refreshRate * 0.9]}
+          onChange={({ factor }) => setQuality(Math.round(factor * 10) / 10)}
+        />
         <LobbyLighting />
         <Suspense fallback={null}>
           <LobbyScene doorRef={doorRef} hover={device === "mouse"} onHoverChange={setHoverLabel} />

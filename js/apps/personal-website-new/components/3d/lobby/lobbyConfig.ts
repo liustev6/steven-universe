@@ -84,12 +84,11 @@ export const lobbyConfig = {
 
   render: {
     /**
-     * Most pixels rendered per screen pixel (capped by the screen's own density). Phones get less:
-     * every pixel is lit by every light, so 2x on a phone is ~1M lit pixels a frame.
-     * While the frame rate struggles, resolution steps down towards `min` in small steps, and
-     * back up once it recovers.
+     * Most pixels rendered per screen pixel (capped by the screen's own density). Whenever the
+     * frame rate averages under `minFps` over `sampleMs`, resolution steps 0.1 down towards
+     * `min`, and back up once it averages near the display's refresh rate.
      */
-    resolution: { mouse: 2, touch: 1.5, min: 1 },
+    resolution: { mouse: 2, touch: 2, min: 1, minFps: 30, sampleMs: 2500 },
     /**
      * Texture samples taken for surfaces seen at an angle (anisotropic filtering), capped by the
      * GPU. Keeps the screens' small text sharp from the side; costs next to nothing.
