@@ -154,12 +154,12 @@ export const buildingConfig = {
     carFaceZ: BAY_BACK_Z,
     /**
      * Walking this close to the doorway opens the door, measured from the player's centre to the
-     * wall face on that side (the closest anyone can stand is 0.15 m from it). The car side is
-     * shorter: a zone covering the whole car would keep the door open as long as anyone is
-     * inside. At 1 m, walking further into the car (3.8 m deep) lets it close behind you.
+     * wall face on that side (the closest anyone can stand is 0.15 m from it): half a metre, so
+     * you walk right up to it, on either side. (In the car, a zone any deeper would keep the door
+     * open as long as anyone is inside; at 0.5 m, a step into the car (3.8 m deep) lets it close.)
      */
-    openWithinLobbySide: 1.75,
-    openWithinCarSide: 1.0,
+    openWithinLobbySide: 0.5,
+    openWithinCarSide: 0.5,
     /** Once open, the door closes after this long with nobody that close. */
     closeAfterSeconds: 1.5,
     /**
