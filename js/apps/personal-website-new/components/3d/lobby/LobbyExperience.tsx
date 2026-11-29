@@ -1,18 +1,20 @@
 'use client';
 
-import { Suspense, useRef, useState, useSyncExternalStore } from "react";
-import { Canvas, events as pointerEvents } from "@react-three/fiber";
-import { PerformanceMonitor, useProgress } from "@react-three/drei";
+import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { Canvas, events as pointerEvents, useThree } from "@react-three/fiber";
+import { PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import { AgXToneMapping } from "three";
 import { useInputDevice, useIsPortrait } from "@/hooks/useInputDevice";
 import { ColliderDebug } from "./ColliderDebug";
 import type { DoorController } from "./doorController";
+import { floorByNumber, FLOORS, type FloorId } from "./floors";
 import { NO_MOVE, type MoveInput } from "./joystick";
 import { LobbyHost } from "./LobbyHost";
 import { LobbyLighting } from "./LobbyLighting";
 import { LobbyScene } from "./LobbyScene";
 import { lobbyConfig } from "./lobbyConfig";
-import { PlayerControls } from "./PlayerControls";
+import { LIFT_ARRIVAL_PARAM, PlayerControls } from "./PlayerControls";
 import { RotatePrompt } from "./RotatePrompt";
 import { TouchJoystick } from "./TouchJoystick";
 import { CLASSIC_HREF, GITHUB_REPO } from "./welcomeBoard";
@@ -35,22 +37,68 @@ const subscribePointerLock = (onChange: () => void) => {
   return () => document.removeEventListener("pointerlockchange", onChange);
 };
 
-function LoadingOverlay() {
-  const { active, progress } = useProgress();
-  if (!active) return null;
+/**
+ * Covers the floor until it's ready to enter (see SceneReady), and takes the clicks meanwhile, so
+ * nothing can be pressed or captured in a half-loaded room.
+ */
+function LoadingOverlay({ name, ready }: { name: string; ready: boolean }) {
+  const { progress } = useProgress();
+  if (ready) return null;
   return (
-    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-background">
-      <p className="text-sm uppercase tracking-[0.3em] text-white/60">Loading lobby {Math.round(progress)}%</p>
+    <div className="absolute inset-0 flex items-center justify-center bg-background">
+      <p className="text-sm uppercase tracking-[0.3em] text-white/60">
+        {progress < 100 ? `Loading ${name} ${Math.round(progress)}%` : `Preparing ${name}`}
+      </p>
     </div>
   );
 }
 
 /**
- * The walkable lobby: a full-screen canvas. With a mouse: a hint, and a crosshair while the mouse
- * is captured. With touch: a walking stick in landscape, and a prompt to turn the phone in portrait.
+ * Rendered inside the same Suspense boundary as the floor's required assets, so it only mounts
+ * once they've all loaded. It then compiles every shader the scene needs (off the main thread
+ * where the browser can), so the first frame you see is complete, without a stutter, and reports
+ * the floor ready.
  */
-export default function LobbyExperience() {
+function SceneReady({ onReady }: { onReady: () => void }) {
+  const get = useThree((s) => s.get);
+  useEffect(() => {
+    let cancelled = false;
+    const { gl, scene, camera } = get();
+    gl.compileAsync(scene, camera)
+      .catch(() => {}) // a failed pre-compile only means shaders compile on first draw instead
+      .then(() => requestAnimationFrame(() => !cancelled && onReady()));
+    return () => {
+      cancelled = true;
+    };
+  }, [get, onReady]);
+  return null;
+}
+
+/**
+ * A walkable floor of the 3D building, with the lift: a full-screen canvas. With a mouse: a hint,
+ * and a crosshair while the mouse is captured. With touch: a walking stick in landscape, and a
+ * prompt to turn the phone in portrait.
+ *
+ * Each floor is its own page; the lift's floor buttons go to the floor's page, arriving in the
+ * lift (?via=lift).
+ */
+export default function LobbyExperience({ floorId }: { floorId: FloorId }) {
+  const floor = FLOORS[floorId];
   const { camera, player, render } = lobbyConfig;
+  const router = useRouter();
+  /**
+   * The address as the page opened (?via=lift, ?at=…), read before the effect below tidies it:
+   * the canvas's contents render a moment after this component's effects have run.
+   */
+  const [search] = useState(() => (typeof window === "undefined" ? "" : window.location.search));
+  /** The floor's required assets are loaded and its shaders compiled: you can enter. */
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+
+  // Start downloading the floor before the canvas exists (the lift and host start on import).
+  useEffect(() => {
+    useGLTF.preload(floor.asset);
+  }, [floor.asset]);
   const doorRef = useRef<DoorController | null>(null);
   const moveRef = useRef<MoveInput>(NO_MOVE);
   const device = useInputDevice();
@@ -69,6 +117,23 @@ export default function LobbyExperience() {
     () => false,
   );
 
+  // Arrived by lift: the start position has been read (PlayerControls), so drop ?via=lift from the
+  // address, or a reload would put you back in the lift.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get(LIFT_ARRIVAL_PARAM[0]) !== LIFT_ARRIVAL_PARAM[1]) return;
+    url.searchParams.delete(LIFT_ARRIVAL_PARAM[0]);
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  /** A floor button in the lift: this floor opens the door; another goes to its page. */
+  const goToFloor = (n: number) => {
+    const target = floorByNumber(n);
+    if (!target) return;
+    if (target.id === floor.id) doorRef.current?.open();
+    else router.push(`${target.route}?${LIFT_ARRIVAL_PARAM[0]}=${LIFT_ARRIVAL_PARAM[1]}`);
+  };
+
   return (
     <div className="relative h-dvh w-full select-none overflow-hidden">
       <Canvas
@@ -76,9 +141,11 @@ export default function LobbyExperience() {
           fov: camera.fov,
           near: camera.near,
           far: camera.far,
-          position: [player.spawn.x, player.eyeHeight, player.spawn.z],
+          position: [floor.spawn.x, player.eyeHeight, floor.spawn.z], // PlayerControls places it each frame
         }}
         dpr={[min, resolution]}
+        // Only floors with a shadow-casting light pay for shadow maps.
+        shadows={(floor.shadowLights?.length ?? 0) > 0}
         events={crosshairEvents}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
@@ -101,19 +168,21 @@ export default function LobbyExperience() {
           bounds={(refreshRate) => [render.resolution.minFps, refreshRate * 0.9]}
           onChange={({ factor }) => setQuality(Math.round(factor * 10) / 10)}
         />
-        <LobbyLighting />
+        <LobbyLighting lighting={floor.lighting} doorRef={doorRef} />
+        {/*
+          One boundary for everything the floor needs: the floor's GLB, the lift, and the host where
+          there is one. Nothing inside shows, and you can't walk, until all of it has loaded.
+        */}
         <Suspense fallback={null}>
-          <LobbyScene doorRef={doorRef} hover={device === "mouse"} onHoverChange={setHoverLabel} />
+          <LobbyScene floor={floor} doorRef={doorRef} hover={device === "mouse"} onHoverChange={setHoverLabel} onFloor={goToFloor} />
+          {floor.host && <LobbyHost />}
+          <PlayerControls floor={floor} search={search} doorRef={doorRef} moveRef={moveRef} />
+          <ColliderDebug floor={floor} />
+          <SceneReady onReady={onReady} />
         </Suspense>
-        {/* Its own boundary: the lobby can show while the host (the heaviest file) still loads. */}
-        <Suspense fallback={null}>
-          <LobbyHost />
-        </Suspense>
-        <PlayerControls doorRef={doorRef} moveRef={moveRef} />
-        <ColliderDebug />
       </Canvas>
 
-      <LoadingOverlay />
+      <LoadingOverlay name={floor.name} ready={ready} />
 
       {/*
         The welcome board's links for keyboards and screen readers, which can't point at the wall

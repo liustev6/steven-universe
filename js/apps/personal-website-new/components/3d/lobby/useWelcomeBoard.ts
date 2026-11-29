@@ -16,9 +16,10 @@ const FONTS = { sans: sans.style.fontFamily, mono: mono.style.fontFamily };
  * screen material's emission (the baked image in the GLB shows until the fonts have loaded), and
  * is redrawn when the second turns over or the hovered tile changes.
  *
- * Returns how to find the tile under a pointer event, and to highlight one.
+ * Returns how to find the tile under a pointer event, and to highlight one. Without a scene (a
+ * floor with no board), it does nothing and finds no tiles.
  */
-export function useWelcomeBoard(scene: Object3D, pixelRatio: number) {
+export function useWelcomeBoard(scene: Object3D | null, pixelRatio: number) {
   const get = useThree((s) => s.get);
   const live = useRef<{
     painter: WelcomeBoardPainter;
@@ -29,6 +30,7 @@ export function useWelcomeBoard(scene: Object3D, pixelRatio: number) {
   const hovered = useRef<TileId | null>(null);
 
   useEffect(() => {
+    if (!scene) return; // this floor has no board
     const mesh = scene.getObjectByName(welcomeBoard.mesh) as Mesh | undefined;
     const material = mesh?.material as MeshStandardMaterial | undefined;
     if (!material) {

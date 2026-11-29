@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { arc, moveCircle, polyline, v2, type Collider } from "@/components/3d/lobby/collision";
-import { doorPanelColliders, lobbyConfig, staticColliders } from "@/components/3d/lobby/lobbyConfig";
+import { collidersFor, FLOORS } from "@/components/3d/lobby/floors";
+import { doorPanelColliders, lobbyConfig } from "@/components/3d/lobby/lobbyConfig";
+
+const lobby = collidersFor(FLOORS.lobby);
+const aboutMe = collidersFor(FLOORS["about-me"]);
 
 const r = lobbyConfig.player.radius;
 const { planeZ: DOOR_Z, roomFaceZ: ROOM_FACE_Z, carFaceZ: CAR_FACE_Z } = lobbyConfig.door;
 
 /** Walk at walking speed in 60 fps steps and return where the player ends up. */
-function walk(from: [number, number], dir: [number, number], metres: number, colliders: Collider[] = staticColliders) {
+function walk(from: [number, number], dir: [number, number], metres: number, colliders: Collider[] = lobby) {
   const p = v2(...from);
   const step = lobbyConfig.player.walkSpeed / 60;
   const n = Math.hypot(...dir);
@@ -14,7 +18,7 @@ function walk(from: [number, number], dir: [number, number], metres: number, col
   return p;
 }
 
-const withDoor = (slid: number) => [...staticColliders, ...doorPanelColliders(slid)];
+const withDoor = (slid: number, room: Collider[] = lobby) => [...room, ...doorPanelColliders(slid)];
 
 describe("collision shapes", () => {
   it("stops at a wall segment, one radius away", () => {
@@ -89,9 +93,9 @@ describe("lobby colliders (the round room)", () => {
   });
 
   it("spawns standing clear of everything", () => {
-    const { spawn } = lobbyConfig.player;
+    const { spawn } = FLOORS.lobby;
     const p = v2(spawn.x, spawn.z);
-    moveCircle(p, 0, 0, r, staticColliders); // resolve in place: nothing should push it
+    moveCircle(p, 0, 0, r, lobby); // resolve in place: nothing should push it
     expect(p).toEqual(spawn);
   });
 
@@ -117,5 +121,44 @@ describe("lobby colliders (the round room)", () => {
 
   it("no panel colliders once the door is fully open", () => {
     expect(doorPanelColliders(lobbyConfig.door.slideDistance)).toHaveLength(0);
+  });
+});
+
+describe("about-me colliders (the 4.5 × 6 m home theatre)", () => {
+  it("stops at its walls", () => {
+    expect(walk([0, -0.8], [0, -1], 10, aboutMe).z).toBeCloseTo(-1.9 + r, 3); // the screen wall
+    expect(walk([1.6, -1], [1, 0], 10, aboutMe).x).toBeCloseTo(2.25 - r, 3);
+    expect(walk([-1.6, -1], [-1, 0], 10, aboutMe).x).toBeCloseTo(-2.25 + r, 3);
+    expect(walk([2.0, 3], [0, 1], 10, aboutMe).z).toBeCloseTo(4.097 - r, 3); // the lift wall, beside the door
+  });
+
+  it("stops at the sofa's back and front, and the tea table", () => {
+    expect(walk([0, 3.2], [0, -1], 5, aboutMe).z).toBeCloseTo(2.475 + r, 2); // from the lift: the sofa's back
+    expect(walk([0, -1.0], [0, 1], 5, aboutMe).z).toBeCloseTo(0.25 - r, 2); // from the screen: the table
+  });
+
+  it("you can walk round the sofa and the table to the screen", () => {
+    const p = walk([1.65, 2.0], [0, -1], 3, aboutMe); // down the right-hand side
+    expect(p.z).toBeLessThan(-0.5);
+  });
+
+  it("the open door lets the player into the lift from here too", () => {
+    expect(walk([0, 3.0], [0, 1], 10, withDoor(1.03, aboutMe)).z).toBeCloseTo(8.097 - r, 3);
+  });
+
+  it("spawns, and arrives by lift, standing clear", () => {
+    const { liftArrival } = lobbyConfig.player;
+    for (const [start, room] of [[FLOORS["about-me"].spawn, aboutMe], [liftArrival.position, aboutMe], [liftArrival.position, lobby]] as const) {
+      const p = v2(start.x, start.z);
+      moveCircle(p, 0, 0, r, room);
+      expect(p).toEqual(start);
+    }
+  });
+
+  it("its spawn is clear of the lift door's opening zone", () => {
+    const { spawn } = FLOORS["about-me"];
+    const { openingHalfWidth, roomFaceZ, openWithinLobbySide } = lobbyConfig.door;
+    const near = Math.abs(spawn.x) <= openingHalfWidth + r && spawn.z >= roomFaceZ - openWithinLobbySide;
+    expect(near).toBe(false);
   });
 });

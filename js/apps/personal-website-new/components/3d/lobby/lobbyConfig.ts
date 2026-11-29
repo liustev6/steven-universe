@@ -1,23 +1,22 @@
-import { arc, polyline, v2, type Collider, type Vec2 } from "./collision";
+import { polyline, v2, type Collider, type Vec2 } from "./collision";
 
 /**
- * Everything tunable about the lobby, in one place.
+ * What the 3D building shares on every floor: the lift (shell.glb), the player, the door, the
+ * host and the welcome board's settings. Each floor's own room is in floors.ts.
  *
- * Coordinates are three.js metres with the origin where the GLBs put it (they're offset by
- * `worldOffset`): +Y up, the screen and desk toward -Z, the lift toward +Z.
- * From Blender (Z up): x = blenderX + 7.3, z = 8.0 - blenderY.
+ * Coordinates are three.js metres with the origin at the lobby's (floor 1's) centre: +Y up, the
+ * room toward -Z, the lift toward +Z. From Blender (Z up): x = blenderX + 7.3, z = 8.0 - blenderY.
+ * Every floor's doorway is in the same place, so the one lift serves them all.
  */
 
-// --- Room geometry (measured from website.blend, scene "Floor 1") ----------------------------
-// The lobby is round: one wall of radius 4 m around ROOM_CENTRE, cut flat where the lift door is.
-const R = 4.0;
-const ROOM_CENTRE = v2(0, 0.5); // under the ring light (Blender -7.3, 7.5)
-const BAY_FACE_Z = 4.097; // room face of the flat wall the lift door sits in
+// --- The lift and its doorway (website.blend, the "Door" rig; the same on every floor) --------
+export const BAY_FACE_Z = 4.097; // room face of the flat wall the lift door sits in
 const BAY_BACK_Z = 4.297; // lift-side face of that wall (0.2 m thick)
 const CAR_BACK_Z = 8.097; // the car's back wall, where the control screen is (4 m from BAY_FACE_Z)
 const CAR_HALF_W = 1.75; // car interior is 3.5 m wide (also the flat wall's half-width)
-const OPENING_HALF_W = 1.0; // the doorway is 2.0 m wide
+export const OPENING_HALF_W = 1.0; // the doorway is 2.0 m wide
 const DOOR_PLANE_Z = 4.197; // where the sliding panels run, mid-wall
+const BOUNCE_SCALE = 0.6; // the web's area light is stronger than EEVEE's for the same watts: matched by renders of the car's ceiling
 
 const deg = (d: number) => (d * Math.PI) / 180;
 
@@ -30,11 +29,10 @@ const deg = (d: number) => (d * Math.PI) / 180;
  */
 export const INTERACT_DISTANCE = 3.0;
 
-/** Angle on the wall's circle where it meets the flat door bay. */
-const BAY_ANGLE = (Math.asin((BAY_FACE_Z - ROOM_CENTRE.z) / R) * 180) / Math.PI;
-
 export type InteractionAction =
-  | { type: "door"; command: "open" | "close" | "toggle" };
+  | { type: "door"; command: "open" | "close" | "toggle" }
+  /** A floor button in the lift: goes to that floor's page (see floors.ts). */
+  | { type: "floor"; floor: number };
 
 export type Interactable = {
   action: InteractionAction;
@@ -57,23 +55,29 @@ export type AreaLightConfig = {
   blenderWatts: number;
   /** Light colour as set in Blender (linear RGB). */
   color: [number, number, number];
+  /**
+   * The web's answer to the same watts can differ from Blender's (EEVEE vs three.js's area
+   * lights): a multiplier, tuned by comparing renders from the same spot. Default 1.
+   */
+  scale?: number;
 };
 
 export const lobbyConfig = {
   assets: {
     shell: "/3d/lobby/shell.glb",
-    floor: "/3d/lobby/floor_1.glb",
     host: "/3d/lobby/host.glb",
   },
-  /** Moves the Blender-exported scene so the room centre sits at the origin. */
+  /** Moves the lift (and floor 1, and the host) from Blender's coordinates to the origin. */
   worldOffset: [7.3, 0, 8.0] as [number, number, number],
 
   camera: { fov: 60, near: 0.05, far: 60 },
 
   player: {
-    spawn: v2(0, 1.85), // 2.57 m from the desk, short of where the lift door opens (z 2.35)
-    /** Radians about +Y; 0 faces the desk, host and screen (-Z), Math.PI faces the lift (+Z). */
-    spawnYaw: 0,
+    /**
+     * Where you start when you arrive by lift (?via=lift): in the car, facing the door, close
+     * enough that it opens on its own. Yaw 0 faces -Z (into the room), Math.PI faces +Z.
+     */
+    liftArrival: { position: v2(0, 5.1), yaw: 0 },
     eyeHeight: 1.75, // a 1.85 m visitor: eyes about 10 cm below the top of the head
     radius: 0.25,
     walkSpeed: 2.2, // m/s
@@ -102,32 +106,10 @@ export const lobbyConfig = {
      */
     glbLightScale: 1 / 683,
     /**
-     * The six ceiling downlights in the GLB. Off makes them decorative: their discs still glow but
-     * they light nothing, which saves about a third of the per-pixel lighting cost on phones.
+     * The lift's own light (an area light in Blender, so rebuilt as a RectAreaLight: glTF has
+     * none). Each floor adds its own lights (floors.ts).
      */
-    glbLights: false,
-    /**
-     * Stands in for the light Blender bounces around the room (no baking yet). It's a hemisphere
-     * light: surfaces facing down (the ceiling) get `fromBelow`, the light bounced off the floor;
-     * surfaces facing up get `fromAbove`; walls get a mix. Tuned against Blender renders.
-     */
-    bounceFill: { fromAbove: 0.05, fromBelow: 0.3, color: "#fff4e8" },
-    /** A neutral studio environment, mainly for reflections on the satin surfaces. */
-    environmentIntensity: 0.08,
-    /**
-     * glTF has no area lights, so the two from Blender are rebuilt here as RectAreaLights.
-     * Drop these once the lighting is baked into lightmaps.
-     */
-    areaLights: [
-      {
-        name: "Ring light area", // 2.2 m disk in Blender: an equal-area square
-        position: [0, 2.84, ROOM_CENTRE.z],
-        target: [0, 0, ROOM_CENTRE.z],
-        width: 1.95,
-        height: 1.95,
-        blenderWatts: 448,
-        color: [1, 0.98, 0.95],
-      },
+    liftLights: [
       {
         name: "Elevator light",
         position: [0, 2.55, (BAY_BACK_Z + CAR_BACK_Z) / 2],
@@ -136,6 +118,19 @@ export const lobbyConfig = {
         height: 3.6,
         blenderWatts: 272,
         color: [1, 0.97, 0.92],
+      },
+      {
+        // Blender "Lift bounce" (Shell, on the car's floor, facing up): stands in for the lift light
+        // bouncing off the floor onto the ceiling. Without it the car's ceiling only gets the floor's
+        // world light: grey in the lobby, black in the dark theatre.
+        name: "Lift bounce",
+        position: [0, 0.02, (BAY_BACK_Z + CAR_BACK_Z) / 2],
+        target: [0, 2, (BAY_BACK_Z + CAR_BACK_Z) / 2],
+        width: CAR_HALF_W * 2,
+        height: CAR_BACK_Z - BAY_BACK_Z,
+        blenderWatts: 24,
+        color: [1, 0.97, 0.92],
+        scale: BOUNCE_SCALE,
       },
     ] satisfies AreaLightConfig[],
   },
@@ -199,16 +194,18 @@ export const lobbyConfig = {
     },
   },
 
-  /** Clickable objects by node name (as three.js sees it: spaces become underscores). */
+  /**
+   * The lift's clickable objects, by node name (as three.js sees it: spaces become underscores).
+   * Each floor adds its landing's call button (floors.ts). The floor buttons' labels come from
+   * floors.ts too.
+   */
   interactables: {
-    Door_Button: {
-      action: { type: "door", command: "toggle" },
-      label: "Call the lift",
-      hitArea: ["Door_control_panel"], // the whole plate around the button
-    },
     Door_Open_Btn: { action: { type: "door", command: "open" }, label: "Open doors" },
     Door_Close_Btn: { action: { type: "door", command: "close" }, label: "Close doors" },
-  } satisfies Record<string, Interactable>,
+    ...Object.fromEntries(
+      [1, 2, 3, 4, 5, 6].map((n) => [`Floor_${n}`, { action: { type: "floor", floor: n }, label: `Floor ${n}` }]),
+    ),
+  } as Record<string, Interactable>,
   /**
    * The wall screen behind the desk, drawn live (welcomeBoardPainter): a clock that ticks, and
    * tiles you can point at and click (within INTERACT_DISTANCE, like everything else).
@@ -242,8 +239,8 @@ export const lobbyConfig = {
     /** Draw the colliders on the floor. Also on with ?colliders in the URL. */
     showColliders: false,
     /**
-     * Start somewhere else with ?at=x,z,yawDegrees in the URL (yaw 0 faces the desk, 180 the
-     * lift), e.g. ?at=2,-0.3,45, to check a view.
+     * Start somewhere else with ?at=x,z,yawDegrees[,pitchDegrees] in the URL (yaw 0 faces into
+     * the room, 180 the lift; pitch 90 looks straight up), e.g. ?at=2,-0.3,45, to check a view.
      */
     startParam: "at",
   },
@@ -252,21 +249,13 @@ export const lobbyConfig = {
 const wall = (from: Vec2, to: Vec2) => polyline([from, to]);
 
 /**
- * The walls and obstacles the player can't walk through. The door panels are added per frame
- * by the scene, from how far the door is open.
+ * The lift's walls, the same on every floor: the doorway's jambs through the 0.2 m wall, and the
+ * car. Each floor adds its room (floors.ts); the door panels are added per frame by how far the
+ * door is open.
  */
-export const staticColliders: Collider[] = [
-  // Room outline: from the right jamb of the doorway, along the bay, then all the way round the
-  // circular wall (through the screen end, at -90°) to the bay's other side and the left jamb.
-  ...polyline([
-    v2(OPENING_HALF_W, BAY_FACE_Z),
-    ...arc(ROOM_CENTRE, R, BAY_ANGLE, -180 - BAY_ANGLE),
-    v2(-OPENING_HALF_W, BAY_FACE_Z),
-  ]),
-  // Doorway jambs through the 0.2 m wall.
+export const liftColliders: Collider[] = [
   ...wall(v2(OPENING_HALF_W, BAY_FACE_Z), v2(OPENING_HALF_W, BAY_BACK_Z)),
   ...wall(v2(-OPENING_HALF_W, BAY_FACE_Z), v2(-OPENING_HALF_W, BAY_BACK_Z)),
-  // Lift car.
   ...polyline([
     v2(OPENING_HALF_W, BAY_BACK_Z),
     v2(CAR_HALF_W, BAY_BACK_Z),
@@ -275,14 +264,6 @@ export const staticColliders: Collider[] = [
     v2(-CAR_HALF_W, BAY_BACK_Z),
     v2(-OPENING_HALF_W, BAY_BACK_Z),
   ]),
-  // The four pillars, half sunk into the wall (plinth radius).
-  ...[v2(3.186, -1.895), v2(-3.186, -1.895), v2(-3.324, 2.699), v2(3.324, 2.699)].map(
-    (center): Collider => ({ kind: "circle", center, radius: 0.206 }),
-  ),
-  // Reception desk: its top, the widest part (3.75 × 0.70 m, corners rounded 0.33 m).
-  { kind: "roundedBox", center: v2(0, -1.07), half: v2(1.875, 0.349), cornerRadius: 0.33 },
-  // The host behind it.
-  { kind: "circle", center: lobbyConfig.host.position, radius: lobbyConfig.host.radius },
 ];
 
 /** The parts of the doorway still covered by the panels, given how far they've slid. */

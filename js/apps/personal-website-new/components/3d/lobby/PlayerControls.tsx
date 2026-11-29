@@ -5,7 +5,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { moveCircle, v2 } from "./collision";
 import type { DoorController } from "./doorController";
 import type { MoveInput } from "./joystick";
-import { doorPanelColliders, lobbyConfig, staticColliders } from "./lobbyConfig";
+import { collidersFor, type FloorConfig } from "./floors";
+import { doorPanelColliders, lobbyConfig } from "./lobbyConfig";
 
 const MOVE_KEYS: Record<string, [forward: number, strafe: number]> = {
   KeyW: [1, 0],
@@ -30,14 +31,25 @@ let pointerLockWorked = false;
 let pointerLockRefused = false;
 export const mouseUsesCrosshair = () => !pointerLockRefused;
 
-/** Where the player starts: the spawn point, or `?at=x,z,yawDegrees` from the URL (debug). */
-function startPose() {
-  const { spawn, spawnYaw } = lobbyConfig.player;
-  const at = new URLSearchParams(window.location.search).get(lobbyConfig.debug.startParam)?.split(",").map(Number);
-  if (at && at.length >= 2 && at.every(Number.isFinite)) {
-    return { position: v2(at[0], at[1]), yaw: ((at[2] ?? 0) * Math.PI) / 180 };
+/** Arriving by lift: the page was opened from a floor button (?via=lift). */
+export const LIFT_ARRIVAL_PARAM = ["via", "lift"] as const;
+
+/**
+ * Where the player starts: in the lift if they came by it, at `?at=x,z,yawDegrees` (debug), or at
+ * the floor's spawn point.
+ */
+export function startPose(floor: FloorConfig, search: string) {
+  const params = new URLSearchParams(search);
+  if (params.get(LIFT_ARRIVAL_PARAM[0]) === LIFT_ARRIVAL_PARAM[1]) {
+    const { position, yaw } = lobbyConfig.player.liftArrival;
+    return { position: v2(position.x, position.z), yaw, pitch: 0 };
   }
-  return { position: v2(spawn.x, spawn.z), yaw: spawnYaw };
+  const at = params.get(lobbyConfig.debug.startParam)?.split(",").map(Number);
+  if (at && at.length >= 2 && at.every(Number.isFinite)) {
+    const rad = (deg = 0) => (deg * Math.PI) / 180;
+    return { position: v2(at[0], at[1]), yaw: rad(at[2]), pitch: rad(at[3]) };
+  }
+  return { position: v2(floor.spawn.x, floor.spawn.z), yaw: floor.spawnYaw, pitch: 0 };
 }
 
 /**
@@ -47,9 +59,14 @@ function startPose() {
  * colliders, including the door panels.
  */
 export function PlayerControls({
+  floor,
+  search,
   doorRef,
   moveRef,
 }: {
+  floor: FloorConfig;
+  /** The page's query string as it opened: where to start (see startPose). */
+  search: string;
   doorRef: RefObject<DoorController | null>;
   moveRef: RefObject<MoveInput>;
 }) {
@@ -57,11 +74,11 @@ export function PlayerControls({
   const get = useThree((s) => s.get);
   const { player } = lobbyConfig;
 
-  // Canvas children only render in the browser, so reading the URL here is safe.
-  const [start] = useState(startPose);
+  const [start] = useState(() => startPose(floor, search));
+  const [colliders] = useState(() => collidersFor(floor));
   const position = useRef(start.position);
   const yaw = useRef(start.yaw);
-  const pitch = useRef(0);
+  const pitch = useRef(start.pitch);
   const pressed = useRef(new Set<string>());
 
   // Mouse: FPS-style. Click once to capture the mouse, then moving it turns the view; Esc lets
@@ -169,9 +186,9 @@ export function PlayerControls({
     const dz = (-cos * forward - sin * strafe) * step;
 
     const door = doorRef.current;
-    const colliders = door ? [...staticColliders, ...doorPanelColliders(door.slid)] : staticColliders;
+    const blocking = door ? [...colliders, ...doorPanelColliders(door.slid)] : colliders;
     // Resolve even when standing still: a closing door panel must not end up inside the player.
-    moveCircle(position.current, dx, dz, player.radius, colliders);
+    moveCircle(position.current, dx, dz, player.radius, blocking);
 
     camera.position.set(position.current.x, player.eyeHeight, position.current.z);
     camera.rotation.set(pitch.current, yaw.current, 0, "YXZ");
