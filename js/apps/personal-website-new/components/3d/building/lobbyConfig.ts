@@ -138,6 +138,8 @@ export const lobbyConfig = {
     fade: 0.35,
     /** How much the car trembles while riding (1 = a few millimetres). */
     shake: 1,
+    /** Floors kept in memory: the one you're on and the last one (older ones are freed). */
+    keepFloors: 2,
   },
 
   door: {

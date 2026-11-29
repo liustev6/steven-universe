@@ -3,6 +3,7 @@
 import { useEffect, useMemo } from "react";
 import { useThree } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
+import { rememberFloorScene } from "./floorCache";
 import type { FloorConfig, FloorId } from "./floors";
 import { useButtons, useSurface, type Surface } from "./interaction";
 import { LobbyHost } from "./LobbyHost";
@@ -76,9 +77,10 @@ export function Floor({
   useSurface(boardMesh, boardSurface);
 
   useEffect(() => {
+    rememberFloorScene(floor.id, gltf.scene);
     onLoaded(floor.id);
     return () => onUnloaded(floor.id);
-  }, [floor.id, onLoaded, onUnloaded]);
+  }, [floor.id, gltf.scene, onLoaded, onUnloaded]);
 
   return (
     <>

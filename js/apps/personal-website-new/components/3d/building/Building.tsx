@@ -10,6 +10,7 @@ import { BuildingLighting } from "./BuildingLighting";
 import { ColliderDebug } from "./ColliderDebug";
 import type { DoorController } from "./doorController";
 import { Floor } from "./Floor";
+import { disposeFloor, FloorCache } from "./floorCache";
 import { FloorManager, type FloorEffect } from "./floorManager";
 import { collidersFor, floorByNumber, floorByRoute, FLOORS, type FloorId } from "./floors";
 import { Interactive } from "./interaction";
@@ -114,6 +115,11 @@ function Director({
   onFade: (on: boolean) => void;
 }) {
   const last = useRef({ shown: manager.shown, fade: false });
+  const [cache] = useState(() => {
+    const c = new FloorCache(lobbyConfig.ride.keepFloors);
+    c.visit(manager.shown);
+    return c;
+  });
   useFrame(() => {
     const door = doorRef.current;
     const t = now();
@@ -133,6 +139,8 @@ function Director({
     if (manager.shown !== last.current.shown) {
       last.current.shown = manager.shown;
       onShown(manager.shown);
+      // The floor you left is unmounting; one visited longer ago than that is freed.
+      for (const old of cache.visit(manager.shown)) disposeFloor(FLOORS[old], lobbyConfig.assets.host);
     }
     const fade = manager.phase === "fadingOut" || manager.phase === "fadedOut";
     if (fade !== last.current.fade) {
@@ -234,6 +242,15 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
     apply(manager.request(urlFloor, "url", playerRef.current?.inCar() ?? false, now()));
   }, [urlFloor, manager, apply]);
 
+  /** Pointing at a floor button starts downloading that floor, so the ride is quick. */
+  const onHoverAction = (action: InteractionAction) => {
+    if (action.type !== "floor") return;
+    const target = floorByNumber(action.floor);
+    if (!target || target.id === manager.shown) return;
+    useGLTF.preload(target.asset);
+    if (target.host) useGLTF.preload(lobbyConfig.assets.host);
+  };
+
   const onAction = (action: InteractionAction) => {
     if (action.type === "door") {
       if (!manager.busy) doorRef.current?.[action.command]();
@@ -281,7 +298,7 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
           onChange={({ factor }) => setQuality(Math.round(factor * 10) / 10)}
         />
         <BuildingLighting lighting={floor.lighting} doorRef={doorRef} />
-        <Interactive hover={device === "mouse"} onHoverChange={setHoverLabel} onAction={onAction}>
+        <Interactive hover={device === "mouse"} onHoverChange={setHoverLabel} onHoverAction={onHoverAction} onAction={onAction}>
           <Suspense fallback={null}>
             <Lift doorRef={doorRef} busyRef={busyRef} screenRef={screenRef} onLoaded={onLiftLoaded} />
           </Suspense>

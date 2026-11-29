@@ -77,6 +77,7 @@ export function useSurface(object: Object3D | null, surface: Surface | null) {
 export function Interactive({
   hover,
   onHoverChange,
+  onHoverAction,
   onAction,
   children,
 }: {
@@ -86,6 +87,8 @@ export function Interactive({
    */
   hover: boolean;
   onHoverChange: (label: string | null) => void;
+  /** A button started being pointed at (to get ready for it, e.g. download its floor). */
+  onHoverAction?: (action: InteractionAction) => void;
   onAction: (action: InteractionAction) => void;
   children: ReactNode;
 }) {
@@ -107,6 +110,8 @@ export function Interactive({
       if (prev) setGlow(prev, false);
       if (button) setGlow(button, true);
       hovered.current = button;
+      const item = button ? registry.buttons.get(button) : undefined;
+      if (item) onHoverAction?.(item.action);
     }
     const prevSpot = hoveredSurface.current;
     if (prevSpot && (prevSpot.surface !== spot?.surface || prevSpot.key !== spot?.key)) prevSpot.surface.setHovered(null);
