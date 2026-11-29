@@ -5,6 +5,7 @@ import { doorPanelColliders, buildingConfig } from "@/components/3d/building/com
 
 const lobby = collidersFor(FLOORS.lobby);
 const aboutMe = collidersFor(FLOORS["about-me"]);
+const gallery = collidersFor(FLOORS.gallery);
 
 const r = buildingConfig.player.radius;
 const { planeZ: DOOR_Z, roomFaceZ: ROOM_FACE_Z, carFaceZ: CAR_FACE_Z } = buildingConfig.door;
@@ -158,5 +159,34 @@ describe("about-me colliders (the 4.5 × 6 m home theatre)", () => {
     const { openingHalfWidth, roomFaceZ, openWithinLobbySide } = buildingConfig.door;
     const near = Math.abs(spawn.x) <= openingHalfWidth + r && spawn.z >= roomFaceZ - openWithinLobbySide;
     expect(near).toBe(false);
+  });
+});
+
+describe("gallery colliders (the half-round room, radius 6 m)", () => {
+  it("stops at the curved wall, one radius in, wherever you walk", () => {
+    const far = walk([0, 1], [0, -1], 10, gallery); // straight at its far point
+    // The wall is straight 5° pieces, just inside the circle where two meet: within a centimetre.
+    expect(Math.abs(far.z - (4.1 - 6 + r))).toBeLessThan(0.01);
+    const side = walk([-1, 2], [-1, -1], 10, gallery); // off at an angle, sliding round
+    expect(Math.hypot(side.x, side.z - 4.1)).toBeLessThanOrEqual(6 - r + 0.01);
+  });
+
+  it("stops at the door wall beside the doorway", () => {
+    expect(walk([-4, 3], [0, 1], 10, gallery).z).toBeCloseTo(4.097 - r, 2);
+  });
+
+  it("walks round the photographer, not through", () => {
+    const { center, radius } = FLOORS.gallery.colliders.at(-1) as { center: { x: number; z: number }; radius: number };
+    const p = walk([center.x, center.z - 2], [0, 1], 3, gallery);
+    expect(Math.hypot(p.x - center.x, p.z - center.z)).toBeGreaterThanOrEqual(radius + r - 0.01);
+  });
+
+  it("spawns standing clear, outside the lift door's opening zone", () => {
+    const { spawn } = FLOORS.gallery;
+    const p = v2(spawn.x, spawn.z);
+    moveCircle(p, 0, 0, r, gallery);
+    expect(p).toEqual(spawn);
+    const { openingHalfWidth, roomFaceZ, openWithinLobbySide } = buildingConfig.door;
+    expect(Math.abs(spawn.x) <= openingHalfWidth + r && spawn.z >= roomFaceZ - openWithinLobbySide).toBe(false);
   });
 });

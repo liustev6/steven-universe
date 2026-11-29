@@ -13,7 +13,7 @@ import type { HostLookConfig } from "./hostLook";
  * floor's GLB back so its doorway meets the lift.
  */
 
-export type FloorId = "lobby" | "about-me";
+export type FloorId = "lobby" | "about-me" | "gallery";
 
 export type FloorLighting = {
   /** Light the room with the GLB's spots (each one costs per-pixel work on every surface). */
@@ -230,7 +230,73 @@ const aboutMe: FloorConfig = {
   },
 };
 
-export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe };
+// --- Floor 5, Gallery: a half-round room, radius 6 m round the door wall's middle --------------
+// (Blender x 66.7–78.7, y 3.9–9.9; centre 72.7, 3.9). Its coordinates here: x = blenderX - 72.7,
+// z = 8.0 - blenderY. 30 framed photos on its walls; the host, as a photographer, by the lift.
+const GALLERY_R = 6.0;
+const GALLERY_CENTRE = v2(0, 8.0 - 3.9);
+/** The photographer's feet ("F5 Host rig" in Blender, 76.286, 6.614). */
+const PHOTOGRAPHER = v2(76.286 - 72.7, 8.0 - 6.614);
+
+const gallery: FloorConfig = {
+  id: "gallery",
+  number: 5,
+  name: "Gallery",
+  route: "/3d/gallery",
+  asset: "/3d/lobby/floor_5.glb",
+  // The lift's copy in this scene ("F5 Lift (Shell instance)") is 80 m along +X.
+  offset: [buildingConfig.worldOffset[0] - 80, buildingConfig.worldOffset[1], buildingConfig.worldOffset[2]],
+  spawn: v2(0, 1.85), // as in the lobby: facing the curved wall, short of where the lift door opens
+  spawnYaw: 0,
+  colliders: [
+    // From the right jamb, along the door wall to its corner, round the curved wall (through its
+    // far point, at -90°) to the other corner, and back along the door wall to the left jamb.
+    ...polyline([bay(OPENING_HALF_W), ...arc(GALLERY_CENTRE, GALLERY_R, 0, -180), bay(-OPENING_HALF_W)]),
+    { kind: "circle", center: PHOTOGRAPHER, radius: buildingConfig.host.radius },
+  ],
+  interactables: {
+    F5_Door_Button: {
+      action: { type: "door", command: "toggle" },
+      label: "Call the lift",
+      hitArea: ["F5_Door_control_panel"],
+    },
+  },
+  lighting: {
+    glbLights: false, // it has none: its one light is an area light (below)
+    // Blender's world is a 0.15 grey, as bright as the lobby's: the same fill.
+    bounceFill: { fromAbove: 0.05, fromBelow: 0.3, color: "#fff4e8" },
+    environmentIntensity: 0.08,
+    areaLights: [
+      {
+        name: "F5 Gallery light", // a 3.6 m disk above the floor's middle: an equal-area square
+        position: [0, 2.9, 8.0 - 6.446],
+        target: [0, 0, 8.0 - 6.446],
+        width: 3.19,
+        height: 3.19,
+        blenderWatts: 650,
+        color: [1, 0.97, 0.93],
+      },
+    ],
+  },
+  // The photographer by the lift ("F5 Host rig": 76.286, 6.614, turned -52.9°), playing "Photo"
+  // with the camera to its eye, and keeping it on you: the chest does most of the turning, so the
+  // arms and camera come round with the head, and the body turns sooner than the receptionist's.
+  host: {
+    clip: "Photo",
+    rig: { position: [76.286, 0, -6.614], yawDegrees: -52.9 },
+    look: true,
+    lookTuning: {
+      maxHeadTurn: (45 * Math.PI) / 180,
+      turnShare: { chest: 0.6, neck: 0.25, head: 0.15 },
+      tiltShare: { chest: 0.5, neck: 0.3, head: 0.2 },
+      turnBodyBeyond: (30 * Math.PI) / 180,
+      bodySettlesWithin: (5 * Math.PI) / 180,
+    },
+    props: ["Host_camera"],
+  },
+};
+
+export const FLOORS: Record<FloorId, FloorConfig> = { lobby, "about-me": aboutMe, gallery };
 
 /** The floor at this address (/3d/home → the lobby), if any. */
 export const floorByRoute = (path: string) => Object.values(FLOORS).find((f) => f.route === path) ?? null;
@@ -242,7 +308,6 @@ export const floorByNumber = (n: number) => Object.values(FLOORS).find((f) => f.
 const PLANNED: Record<number, string> = {
   3: "My Server",
   4: "My Projects",
-  5: "Gallery",
   6: "Fluffy",
 };
 
