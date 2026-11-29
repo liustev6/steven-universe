@@ -141,7 +141,7 @@ function Director({
       last.current.shown = manager.shown;
       onShown(manager.shown);
       // The floor you left is unmounting; one visited longer ago than that is freed.
-      for (const old of cache.visit(manager.shown)) disposeFloor(FLOORS[old], buildingConfig.assets.host);
+      for (const old of cache.visit(manager.shown)) disposeFloor(FLOORS[old]);
     }
     const fade = manager.phase === "fadingOut" || manager.phase === "fadedOut";
     if (fade !== last.current.fade) {

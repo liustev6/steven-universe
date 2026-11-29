@@ -28,6 +28,20 @@ export type FloorLighting = {
   areaLights: AreaLightConfig[];
 };
 
+/** Where the host (host.glb) is on a floor, and what it's doing. */
+export type HostPlacement = {
+  /** The clip it plays (an NLA track on "Host v5 rig" in Blender): "Idle", "Sit". */
+  clip: string;
+  /**
+   * Where its rig goes, in the GLB's coordinates (glTF, Y up: x = blenderX, y = blenderZ,
+   * z = -blenderY), and which way it faces (degrees about Y, as Blender's Z rotation): as its copy
+   * stands in that floor's Blender scene. Unset: where Blender placed it (the lobby).
+   */
+  rig?: { position: [number, number, number]; yawDegrees: number };
+  /** Turns its head (and body) to look at you. */
+  look: boolean;
+};
+
 export type FloorConfig = {
   id: FloorId;
   /** Its button in the lift (Floor_N in shell.glb). */
@@ -56,8 +70,9 @@ export type FloorConfig = {
   shadowLights?: string[];
   /** A projector's beam in haze, faked for the web (Blender draws it with a volume). */
   beam?: BeamConfig;
-  /** Floor 1 extras: the host behind the desk, the live welcome board. */
-  host?: boolean;
+  /** The host on this floor (it's collided with through the floor's colliders). */
+  host?: HostPlacement;
+  /** The lobby's live welcome board. */
   welcomeBoard?: boolean;
 };
 
@@ -117,7 +132,8 @@ const lobby: FloorConfig = {
       },
     ],
   },
-  host: true,
+  // The receptionist behind the desk, as Blender placed it, looking at you.
+  host: { clip: "Idle", look: true },
   welcomeBoard: true,
 };
 
@@ -193,6 +209,10 @@ const aboutMe: FloorConfig = {
   hidden: ["F2_Haze"],
   // The projector's mask: a frame round the lens, seen by shadows only, that cuts the beam down to
   // the screen's rectangle. Without it the spot lights an oval of wall round the screen.
+  // Sitting on the sofa's middle seat, watching the screen: "F2 Host rig" in Blender (12.7, 6.08,
+  // turned 180°), a linked copy of the host playing its "sit v5" action. The sofa's collider
+  // covers it.
+  host: { clip: "Sit", rig: { position: [12.7, 0, -6.08], yawDegrees: 180 }, look: false },
   shadowOnly: ["F2_Projector_mask"],
   shadowLights: ["F2_Projector_beam"],
   // The beam the haze shows in Blender, from the lens to the screen.

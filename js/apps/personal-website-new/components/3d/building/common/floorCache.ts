@@ -27,9 +27,10 @@ export const rememberFloorScene = (floor: FloorId, scene: Object3D) => scenes.se
 
 /**
  * Free a floor that isn't mounted any more: its geometry, materials and textures on the GPU, and
- * its GLB in drei's cache (it downloads again if you go back). Its host goes with it.
+ * its GLB in drei's cache (it downloads again if you go back). The host stays: it's shared by
+ * floors (one GLB, placed per floor).
  */
-export function disposeFloor(floor: FloorConfig, hostAsset: string) {
+export function disposeFloor(floor: FloorConfig) {
   scenes.get(floor.id)?.traverse((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
@@ -43,5 +44,4 @@ export function disposeFloor(floor: FloorConfig, hostAsset: string) {
   });
   scenes.delete(floor.id);
   useGLTF.clear(floor.asset);
-  if (floor.host) useGLTF.clear(hostAsset);
 }

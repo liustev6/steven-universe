@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Object3D, Vector3 } from "three";
-import { bodyShouldTurn, headAim, HostLook, wrapAngle } from "@/components/3d/building/floor/lobby/hostLook";
+import { bodyShouldTurn, headAim, HostLook, wrapAngle } from "@/components/3d/building/floor/hostLook";
 import { buildingConfig } from "@/components/3d/building/common/buildingConfig";
 
 const cfg = {

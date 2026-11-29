@@ -174,8 +174,6 @@ export const buildingConfig = {
 
   /** The receptionist (host.glb), placed in Blender. */
   host: {
-    /** Looping clip from the GLB: an 8 s breathing, slightly shifting stand. */
-    idleClip: "Idle",
     /** Where the host stands (centred behind the desk, facing the room), for its collider. */
     position: v2(0, -1.92),
     radius: 0.3,

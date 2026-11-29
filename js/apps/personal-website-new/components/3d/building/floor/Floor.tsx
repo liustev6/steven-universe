@@ -6,7 +6,7 @@ import { useGLTF } from "@react-three/drei";
 import { rememberFloorScene } from "../common/floorCache";
 import type { FloorConfig, FloorId } from "./floors";
 import { useButtons, useSurface, type Surface } from "../common/interaction";
-import { LobbyHost } from "./lobby/LobbyHost";
+import { Host } from "./Host";
 import { buildingConfig } from "../common/buildingConfig";
 import { prepareGlb } from "../common/prepareGlb";
 import { ProjectorBeam } from "./about-me/ProjectorBeam";
@@ -90,7 +90,7 @@ export function Floor({
           <ProjectorBeam root={gltf.scene} beam={floor.beam} />
         </group>
       )}
-      {floor.host && <LobbyHost />}
+      {floor.host && <Host placement={floor.host} offset={floor.offset} />}
     </>
   );
 }
