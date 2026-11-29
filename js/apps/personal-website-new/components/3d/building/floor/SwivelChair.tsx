@@ -10,8 +10,9 @@ const TURN_PER_PIXEL = 0.01;
 
 /**
  * An office chair you can turn, as in the 2D site's server room: press on it and drag sideways,
- * and it swivels about its gas lift (its footprint's middle), following the pointer; drag right
- * and its front swings right. No highlight: only its label while pointed at.
+ * and it swivels about its gas lift (its footprint's middle), following the pointer: drag right
+ * and it turns anticlockwise seen from above (its near side goes right with the pointer). No
+ * highlight: only its label while pointed at.
  */
 export function SwivelChair({ root, name }: { root: Object3D; name: string }) {
   // The chair as the click registry's key (only read here; it's turned through `pivot` below).
@@ -48,7 +49,7 @@ export function SwivelChair({ root, name }: { root: Object3D; name: string }) {
               key: "turn",
               label: "Drag to turn the chair",
               drag: (dx) => {
-                if (pivot.current) pivot.current.rotation.y -= dx * TURN_PER_PIXEL;
+                if (pivot.current) pivot.current.rotation.y += dx * TURN_PER_PIXEL;
               },
             }
           : null,
