@@ -8,6 +8,7 @@ import { useInputDevice, useIsPortrait } from "@/hooks/useInputDevice";
 import { ColliderDebug } from "./ColliderDebug";
 import type { DoorController } from "./doorController";
 import { NO_MOVE, type MoveInput } from "./joystick";
+import { LobbyHost } from "./LobbyHost";
 import { LobbyLighting } from "./LobbyLighting";
 import { LobbyScene } from "./LobbyScene";
 import { lobbyConfig } from "./lobbyConfig";
@@ -54,9 +55,13 @@ export default function LobbyExperience() {
   const device = useInputDevice();
   const portrait = useIsPortrait();
   const [hoverLabel, setHoverLabel] = useState<string | null>(null);
-  /** Lowered while the frame rate is struggling; raised again once it recovers. */
-  const [resolutionLowered, setResolutionLowered] = useState(false);
-  const maxResolution = resolutionLowered ? render.resolution.lowered : render.resolution[device];
+  /**
+   * 0–1, from the performance monitor: 1 renders at the device's full resolution, 0 at the
+   * minimum. It steps down while the frame rate struggles and back up once it recovers.
+   */
+  const [quality, setQuality] = useState(1);
+  const { min, [device]: max } = render.resolution;
+  const resolution = min + quality * (max - min);
   const mouseCaptured = useSyncExternalStore(
     subscribePointerLock,
     () => document.pointerLockElement !== null,
@@ -72,7 +77,7 @@ export default function LobbyExperience() {
           far: camera.far,
           position: [player.spawn.x, player.eyeHeight, player.spawn.z],
         }}
-        dpr={[1, maxResolution]}
+        dpr={[min, resolution]}
         events={crosshairEvents}
         gl={{ antialias: true, powerPreference: "high-performance" }}
         onCreated={({ gl }) => {
@@ -81,15 +86,19 @@ export default function LobbyExperience() {
         }}
       >
         <color attach="background" args={[render.background]} />
-        <PerformanceMonitor
-          onDecline={() => setResolutionLowered(true)}
-          onIncline={() => setResolutionLowered(false)}
-          onFallback={() => setResolutionLowered(true)}
-          flipflops={3} // after 3 back-and-forths, stay lowered rather than keep switching
-        />
+        {/*
+          Every 2.5 s, the quality steps 0.1 down if the frame rate was mostly low, or up if it was
+          mostly at the display's refresh rate. Only real changes are acted on: the monitor also
+          reports "incline" while already at full quality, which is why it's not used as a toggle.
+        */}
+        <PerformanceMonitor factor={1} step={0.1} onChange={({ factor }) => setQuality(Math.round(factor * 10) / 10)} />
         <LobbyLighting />
         <Suspense fallback={null}>
           <LobbyScene doorRef={doorRef} hover={device === "mouse"} onHoverChange={setHoverLabel} />
+        </Suspense>
+        {/* Its own boundary: the lobby can show while the host (the heaviest file) still loads. */}
+        <Suspense fallback={null}>
+          <LobbyHost />
         </Suspense>
         <PlayerControls doorRef={doorRef} moveRef={moveRef} />
         <ColliderDebug />

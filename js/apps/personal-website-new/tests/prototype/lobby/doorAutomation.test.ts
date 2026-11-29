@@ -14,7 +14,7 @@ const {
 } = doorConfig;
 const NEAR_LOBBY_SIDE = roomFaceZ - ZONE + 0.05; // just inside the zone, in the lobby
 const AWAY_IN_LOBBY = roomFaceZ - ZONE - 1.0;
-const CAR_BACK = 6.0; // the car's back wall is at 6.297
+const CAR_BACK = 7.8; // the car's back wall is at 8.097
 const OPEN_TIME = 1.2; // the fake door takes 1 s
 
 /** A stand-in for the real door: takes 1 s to fully open or close. */
@@ -79,7 +79,7 @@ describe("opening on approach", () => {
     expect(door.state).toBe("open");
   });
 
-  it("the car's back half is out of the zone, so the door can close behind you", () => {
+  it("the back of the car is out of the zone, so the door can close behind you", () => {
     expect(CAR_BACK).toBeGreaterThan(carFaceZ + CAR_ZONE);
   });
 

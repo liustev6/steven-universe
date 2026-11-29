@@ -14,10 +14,12 @@ const HEAD = v2(0, -0.5); // arc centre at the screen end
 const TAIL = v2(0, 0.5); // arc centre at the lift end
 const BAY_FACE_Z = 4.097; // room face of the flat wall the lift door sits in
 const BAY_BACK_Z = 4.297; // lift-side face of that wall (0.2 m thick)
-const CAR_BACK_Z = 6.297; // the car's back wall, where the control screen is
+const CAR_BACK_Z = 8.097; // the car's back wall, where the control screen is (4 m from BAY_FACE_Z)
 const CAR_HALF_W = 1.75; // car interior is 3.5 m wide (also the flat wall's half-width)
 const OPENING_HALF_W = 1.0; // the doorway is 2.0 m wide
 const DOOR_PLANE_Z = 4.197; // where the sliding panels run, mid-wall
+
+const deg = (d: number) => (d * Math.PI) / 180;
 
 /** Angle on the tail arc where the curved wall meets the flat door bay. */
 const BAY_ANGLE = (Math.asin((BAY_FACE_Z - TAIL.z) / R) * 180) / Math.PI;
@@ -52,6 +54,7 @@ export const lobbyConfig = {
   assets: {
     shell: "/prototype/lobby/shell.glb",
     floor: "/prototype/lobby/floor_1.glb",
+    host: "/prototype/lobby/host.glb",
   },
   /** Moves the Blender-exported scene so the room centre sits at the origin. */
   worldOffset: [7.3, 0, 8.0] as [number, number, number],
@@ -60,8 +63,8 @@ export const lobbyConfig = {
 
   player: {
     spawn: v2(0, 1.0),
-    /** Radians about +Y; Math.PI faces the lift (+Z), 0 faces the desk and screen. */
-    spawnYaw: Math.PI,
+    /** Radians about +Y; 0 faces the desk, host and screen (-Z), Math.PI faces the lift (+Z). */
+    spawnYaw: 0,
     eyeHeight: 1.6,
     radius: 0.25,
     walkSpeed: 2.2, // m/s
@@ -74,9 +77,15 @@ export const lobbyConfig = {
     /**
      * Most pixels rendered per screen pixel (capped by the screen's own density). Phones get less:
      * every pixel is lit by every light, so 2x on a phone is ~1M lit pixels a frame.
-     * If the frame rate drops, both fall back to `lowered` until it recovers.
+     * While the frame rate struggles, resolution steps down towards `min` in small steps, and
+     * back up once it recovers.
      */
-    resolution: { mouse: 2, touch: 1.5, lowered: 1 },
+    resolution: { mouse: 2, touch: 1.5, min: 1 },
+    /**
+     * Texture samples taken for surfaces seen at an angle (anisotropic filtering), capped by the
+     * GPU. Keeps the screens' small text sharp from the side; costs next to nothing.
+     */
+    textureAnisotropy: 16,
     exposure: 1.0,
     background: "#0b0c0e",
     /**
@@ -116,8 +125,8 @@ export const lobbyConfig = {
         position: [0, 2.55, (BAY_BACK_Z + CAR_BACK_Z) / 2],
         target: [0, 0, (BAY_BACK_Z + CAR_BACK_Z) / 2],
         width: 3.0,
-        height: 1.8,
-        blenderWatts: 136,
+        height: 3.6,
+        blenderWatts: 272,
         color: [1, 0.97, 0.92],
       },
     ] satisfies AreaLightConfig[],
@@ -136,8 +145,8 @@ export const lobbyConfig = {
     /**
      * Walking this close to the doorway opens the door, measured from the player's centre to the
      * wall face on that side (the closest anyone can stand is 0.15 m from it). The car side is
-     * shorter: the car is only 2 m deep, and a zone covering all of it would keep the door open
-     * as long as anyone is inside. At 1 m, the back half of the car lets it close behind you.
+     * shorter: a zone covering the whole car would keep the door open as long as anyone is
+     * inside. At 1 m, walking further into the car (3.8 m deep) lets it close behind you.
      */
     openWithinLobbySide: 1.75,
     openWithinCarSide: 1.0,
@@ -145,6 +154,41 @@ export const lobbyConfig = {
     closeAfterSeconds: 1.5,
     /** Like a real lift: a closing door re-opens if someone is standing in it. */
     reopenWhenObstructed: true,
+  },
+
+  /** The receptionist (host.glb), placed in Blender. */
+  host: {
+    /** Looping clip from the GLB: an 8 s breathing, slightly shifting stand. */
+    idleClip: "Idle",
+    /** Where the host stands (centred behind the desk, facing the room), for its collider. */
+    position: v2(0, -3.0),
+    radius: 0.3,
+    /** The host turns its head to look at you, and its body when you're too far round. */
+    look: {
+      /** The node that turns to face you: the rig ("Host v5 rig" in Blender), which carries the mesh. */
+      body: "Host_v5_rig",
+      /** Bones as three.js names them (the GLB's "mixamorig:Head" loses its colon). */
+      bones: { chest: "mixamorigSpine2", neck: "mixamorigNeck", head: "mixamorigHead" },
+      /** Follows you within this distance (metres); further away, it looks ahead again. */
+      range: 9,
+      /** How far the head turns left or right before the body has to help. */
+      maxHeadTurn: deg(70),
+      maxLookUp: deg(20),
+      maxLookDown: deg(30),
+      /** How a sideways turn is shared out: the chest and neck carry some, so it isn't all neck. */
+      turnShare: { chest: 0.2, neck: 0.3, head: 0.5 },
+      /** Same for looking up or down: mostly the head, some neck. */
+      tiltShare: { chest: 0, neck: 0.4, head: 0.6 },
+      /** How quickly the head catches up with you (higher is snappier). */
+      headFollow: 5,
+      /** Once you're further round than this, the body turns to face you... */
+      turnBodyBeyond: deg(55),
+      /** ...until it's within this of facing you. */
+      bodySettlesWithin: deg(8),
+      /** How quickly the body turns, and its top speed (radians per second). */
+      bodyFollow: 2.5,
+      bodyMaxSpeed: deg(120),
+    },
   },
 
   /** Clickable objects by node name (as three.js sees it: spaces become underscores). */
@@ -215,6 +259,8 @@ export const staticColliders: Collider[] = [
   ),
   // Reception desk.
   { kind: "roundedBox", center: v2(0, -1.95), half: v2(1.888, 0.388), cornerRadius: 0.3 },
+  // The host behind it.
+  { kind: "circle", center: lobbyConfig.host.position, radius: lobbyConfig.host.radius },
 ];
 
 /** The parts of the doorway still covered by the panels, given how far they've slid. */

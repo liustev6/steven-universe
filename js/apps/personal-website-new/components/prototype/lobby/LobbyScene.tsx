@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useGLTF } from "@react-three/drei";
-import type { Light, Mesh, MeshStandardMaterial, Object3D } from "three";
+import type { Light, Mesh, MeshStandardMaterial, Object3D, Texture } from "three";
 import { DoorAutomation } from "./doorAutomation";
 import { DoorController } from "./doorController";
 import { lobbyConfig, type Interactable, type InteractionAction } from "./lobbyConfig";
@@ -25,13 +25,21 @@ useGLTF.preload(assets.floor);
 /** GLB scenes are cached and shared, so they're prepared once, not once per mount. */
 const prepared = new WeakSet<Object3D>();
 
-function prepare(root: Object3D) {
+function prepare(root: Object3D, maxAnisotropy: number) {
   if (prepared.has(root)) return;
   prepared.add(root);
+  const anisotropy = Math.min(render.textureAnisotropy, maxAnisotropy);
   root.traverse((o) => {
-    if (!(o as Light).isLight) return;
-    (o as Light).intensity *= render.glbLightScale;
-    o.visible = render.glbLights; // an invisible light costs nothing: three.js leaves it out of the shaders
+    if ((o as Light).isLight) {
+      (o as Light).intensity *= render.glbLightScale;
+      o.visible = render.glbLights; // an invisible light costs nothing: three.js leaves it out of the shaders
+    }
+    const material = (o as Mesh).material as MeshStandardMaterial | undefined;
+    if ((o as Mesh).isMesh && material) {
+      for (const value of Object.values(material)) {
+        if ((value as Texture | null)?.isTexture) (value as Texture).anisotropy = anisotropy;
+      }
+    }
   });
   // Give each clickable mesh its own material, so its hover glow doesn't light up everything
   // that shares it (the floor buttons share the lift screen's material).
@@ -104,8 +112,9 @@ export function LobbyScene({
     onHoverChange(next ? interactables[next.name as InteractableName].label : null);
   };
 
-  prepare(shell.scene);
-  prepare(floor.scene);
+  const maxAnisotropy = get().gl.capabilities.getMaxAnisotropy();
+  prepare(shell.scene, maxAnisotropy);
+  prepare(floor.scene, maxAnisotropy);
 
   useEffect(() => {
     const door = new DoorController(shell.scene, shell.animations, doorConfig);

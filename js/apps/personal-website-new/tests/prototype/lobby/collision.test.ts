@@ -88,11 +88,11 @@ describe("lobby colliders (room-centre coordinates)", () => {
   });
 
   it("the open door lets the player into the car, up to its back wall", () => {
-    expect(walk([0, 2], [0, 1], 10, withDoor(1.03)).z).toBeCloseTo(6.297 - r, 3);
+    expect(walk([0, 2], [0, 1], 10, withDoor(1.03)).z).toBeCloseTo(8.097 - r, 3);
   });
 
   it("the car's side walls hold the player in", () => {
-    expect(walk([0, (CAR_FACE_Z + 6.297) / 2], [1, 0], 5, withDoor(1.03)).x).toBeCloseTo(1.75 - r, 3);
+    expect(walk([0, (CAR_FACE_Z + 8.097) / 2], [1, 0], 5, withDoor(1.03)).x).toBeCloseTo(1.75 - r, 3);
   });
 
   it("no panel colliders once the door is fully open", () => {
