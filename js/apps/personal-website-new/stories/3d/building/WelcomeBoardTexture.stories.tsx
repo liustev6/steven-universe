@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
-import { mono, sans } from "@/components/3d/lobby/lobbyFonts";
-import { BOARD, type TileId } from "@/components/3d/lobby/welcomeBoard";
-import { loadBoardFonts, WelcomeBoardPainter } from "@/components/3d/lobby/welcomeBoardPainter";
+import { mono, sans } from "@/components/3d/building/lobbyFonts";
+import { BOARD, type TileId } from "@/components/3d/building/welcomeBoard";
+import { loadBoardFonts, WelcomeBoardPainter } from "@/components/3d/building/welcomeBoardPainter";
 
 const fonts = { sans: sans.style.fontFamily, mono: mono.style.fontFamily };
 

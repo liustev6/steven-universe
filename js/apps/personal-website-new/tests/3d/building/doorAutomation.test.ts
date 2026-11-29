@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DoorAutomation, type AutomatedDoor } from "@/components/3d/lobby/doorAutomation";
-import { lobbyConfig } from "@/components/3d/lobby/lobbyConfig";
+import { DoorAutomation, type AutomatedDoor } from "@/components/3d/building/doorAutomation";
+import { lobbyConfig } from "@/components/3d/building/lobbyConfig";
 
 // Distances and timings come from the config, so these tests follow any retuning.
 const { door: doorConfig, player } = lobbyConfig;

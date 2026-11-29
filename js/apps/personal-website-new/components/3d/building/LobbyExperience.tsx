@@ -95,10 +95,12 @@ export default function LobbyExperience({ floorId }: { floorId: FloorId }) {
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);
 
-  // Start downloading the floor before the canvas exists (the lift and host start on import).
+  // Start downloading the floor (and its host, if it has one) before the canvas exists; the lift
+  // starts on import. A floor without a host never downloads it.
   useEffect(() => {
     useGLTF.preload(floor.asset);
-  }, [floor.asset]);
+    if (floor.host) useGLTF.preload(lobbyConfig.assets.host);
+  }, [floor.asset, floor.host]);
   const doorRef = useRef<DoorController | null>(null);
   const moveRef = useRef<MoveInput>(NO_MOVE);
   const device = useInputDevice();

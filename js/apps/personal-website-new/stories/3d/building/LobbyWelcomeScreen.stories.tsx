@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
-import { LOBBY_SCREEN_SIZE, LobbyWelcomeScreen } from "@/components/3d/lobby/LobbyWelcomeScreen";
+import { LOBBY_SCREEN_SIZE, LobbyWelcomeScreen } from "@/components/3d/building/LobbyWelcomeScreen";
 
 /** Shrinks the screen to fit the canvas width (never enlarges it past its drawn size). */
 function FitToWidth({ children }: { children: ReactNode }) {

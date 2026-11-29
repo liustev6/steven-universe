@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Group, Mesh } from "three";
-import { findInteractable, pressTargetsFor } from "@/components/3d/lobby/interactables";
-import type { Interactable } from "@/components/3d/lobby/lobbyConfig";
+import { findInteractable, pressTargetsFor } from "@/components/3d/building/interactables";
+import type { Interactable } from "@/components/3d/building/lobbyConfig";
 
 const node = (name: string, ...children: Group[]) => {
   const g = new Group();

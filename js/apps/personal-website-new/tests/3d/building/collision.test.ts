@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { arc, moveCircle, polyline, v2, type Collider } from "@/components/3d/lobby/collision";
-import { collidersFor, FLOORS } from "@/components/3d/lobby/floors";
-import { doorPanelColliders, lobbyConfig } from "@/components/3d/lobby/lobbyConfig";
+import { arc, moveCircle, polyline, v2, type Collider } from "@/components/3d/building/collision";
+import { collidersFor, FLOORS } from "@/components/3d/building/floors";
+import { doorPanelColliders, lobbyConfig } from "@/components/3d/building/lobbyConfig";
 
 const lobby = collidersFor(FLOORS.lobby);
 const aboutMe = collidersFor(FLOORS["about-me"]);

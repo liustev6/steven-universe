@@ -9,8 +9,6 @@ import { lobbyConfig } from "./lobbyConfig";
 
 const { assets, host: hostConfig } = lobbyConfig;
 
-useGLTF.preload(assets.host);
-
 /**
  * The receptionist behind the desk (host.glb): loops its idle and looks at you, turning its body
  * when you walk too far round. Placed in Blender, so it only needs the lobby's offset.

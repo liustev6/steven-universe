@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import LobbyExperience from "@/components/3d/lobby/LobbyExperience";
+import LobbyExperience from "@/components/3d/building/LobbyExperience";
 
 export const metadata: Metadata = { title: "3D Lobby | Hongyuan (Steven) Liu" };
 

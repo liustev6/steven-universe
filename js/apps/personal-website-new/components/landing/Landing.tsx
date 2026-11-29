@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { sans as monitorSans } from "@/components/3d/lobby/lobbyFonts";
+import { sans as monitorSans } from "@/components/3d/building/lobbyFonts";
 import styles from "./Landing.module.css";
 
 export const VIEW_2D_HREF = "/2d";
