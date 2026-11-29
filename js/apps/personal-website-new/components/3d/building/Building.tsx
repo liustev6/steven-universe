@@ -6,22 +6,22 @@ import { Canvas, events as pointerEvents, useFrame, useThree } from "@react-thre
 import { PerformanceMonitor, useGLTF, useProgress } from "@react-three/drei";
 import { AgXToneMapping } from "three";
 import { useInputDevice, useIsPortrait } from "@/hooks/useInputDevice";
-import { BuildingLighting } from "./BuildingLighting";
-import { ColliderDebug } from "./ColliderDebug";
-import type { DoorController } from "./doorController";
-import { Floor } from "./Floor";
-import { disposeFloor, FloorCache } from "./floorCache";
-import { FloorManager, type FloorEffect } from "./floorManager";
-import { collidersFor, floorByNumber, floorByRoute, FLOORS, type FloorId } from "./floors";
-import { Interactive } from "./interaction";
-import { NO_MOVE, type MoveInput } from "./joystick";
-import { Lift } from "./Lift";
-import type { LiftScreenState } from "./liftScreenPainter";
-import { lobbyConfig, type InteractionAction } from "./lobbyConfig";
-import { PlayerControls, spawnPose, startPose, type PlayerHandle } from "./PlayerControls";
-import { RotatePrompt } from "./RotatePrompt";
-import { TouchJoystick } from "./TouchJoystick";
-import { CLASSIC_HREF, GITHUB_REPO } from "./welcomeBoard";
+import { BuildingLighting } from "./common/BuildingLighting";
+import { ColliderDebug } from "./common/ColliderDebug";
+import type { DoorController } from "./common/doorController";
+import { Floor } from "./floor/Floor";
+import { disposeFloor, FloorCache } from "./common/floorCache";
+import { FloorManager, type FloorEffect } from "./common/floorManager";
+import { collidersFor, floorByNumber, floorByRoute, FLOORS, type FloorId } from "./floor/floors";
+import { Interactive } from "./common/interaction";
+import { NO_MOVE, type MoveInput } from "./common/joystick";
+import { Lift } from "./common/Lift";
+import type { LiftScreenState } from "./common/liftScreenPainter";
+import { buildingConfig, type InteractionAction } from "./common/buildingConfig";
+import { PlayerControls, spawnPose, startPose, type PlayerHandle } from "./common/PlayerControls";
+import { RotatePrompt } from "./common/RotatePrompt";
+import { TouchJoystick } from "./common/TouchJoystick";
+import { CLASSIC_HREF, GITHUB_REPO } from "./floor/lobby/welcomeBoard";
 
 /**
  * R3F's pointer events, except that while the mouse is captured (pointer lock) every raycast
@@ -116,7 +116,7 @@ function Director({
 }) {
   const last = useRef({ shown: manager.shown, fade: false });
   const [cache] = useState(() => {
-    const c = new FloorCache(lobbyConfig.ride.keepFloors);
+    const c = new FloorCache(buildingConfig.ride.keepFloors);
     c.visit(manager.shown);
     return c;
   });
@@ -133,14 +133,14 @@ function Director({
       phase: manager.phase === "closing" ? "closing" : manager.phase === "riding" ? "riding" : "idle",
       ride: manager.rideFraction(t),
       loading: loaded.current.has(manager.shown) ? 1 : loadingRef.current,
-      doors: !door || door.closed ? "closed" : door.wantsOpen && door.slid >= lobbyConfig.door.slideDistance - 1e-3 ? "open" : "moving",
+      doors: !door || door.closed ? "closed" : door.wantsOpen && door.slid >= buildingConfig.door.slideDistance - 1e-3 ? "open" : "moving",
     };
-    if (playerRef.current) playerRef.current.shake = manager.riding ? lobbyConfig.ride.shake : 0;
+    if (playerRef.current) playerRef.current.shake = manager.riding ? buildingConfig.ride.shake : 0;
     if (manager.shown !== last.current.shown) {
       last.current.shown = manager.shown;
       onShown(manager.shown);
       // The floor you left is unmounting; one visited longer ago than that is freed.
-      for (const old of cache.visit(manager.shown)) disposeFloor(FLOORS[old], lobbyConfig.assets.host);
+      for (const old of cache.visit(manager.shown)) disposeFloor(FLOORS[old], buildingConfig.assets.host);
     }
     const fade = manager.phase === "fadingOut" || manager.phase === "fadedOut";
     if (fade !== last.current.fade) {
@@ -162,11 +162,11 @@ export default function Building() {
 }
 
 function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
-  const { camera, player, render } = lobbyConfig;
+  const { camera, player, render } = buildingConfig;
   const router = useRouter();
   /** The floor you came in on: where the building starts. */
   const [initial] = useState(urlFloor);
-  const [manager] = useState(() => new FloorManager(initial, { minRide: lobbyConfig.ride.minRide, fade: lobbyConfig.ride.fade }));
+  const [manager] = useState(() => new FloorManager(initial, { minRide: buildingConfig.ride.minRide, fade: buildingConfig.ride.fade }));
   /** The floor shown now (follows the manager; see Director). */
   const [shown, setShown] = useState<FloorId>(initial);
   const floor = FLOORS[shown];
@@ -194,7 +194,7 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
   // lift starts on import. A floor without a host never downloads it.
   useEffect(() => {
     useGLTF.preload(FLOORS[initial].asset);
-    if (FLOORS[initial].host) useGLTF.preload(lobbyConfig.assets.host);
+    if (FLOORS[initial].host) useGLTF.preload(buildingConfig.assets.host);
   }, [initial]);
 
   const doorRef = useRef<DoorController | null>(null);
@@ -248,7 +248,7 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
     const target = floorByNumber(action.floor);
     if (!target || target.id === manager.shown) return;
     useGLTF.preload(target.asset);
-    if (target.host) useGLTF.preload(lobbyConfig.assets.host);
+    if (target.host) useGLTF.preload(buildingConfig.assets.host);
   };
 
   const onAction = (action: InteractionAction) => {
@@ -329,7 +329,7 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
       <div
         aria-hidden
         className={`pointer-events-none absolute inset-0 bg-black transition-opacity ease-in-out ${fade ? "opacity-100" : "opacity-0"}`}
-        style={{ transitionDuration: `${lobbyConfig.ride.fade * 1000}ms` }}
+        style={{ transitionDuration: `${buildingConfig.ride.fade * 1000}ms` }}
       />
 
       {/*
