@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "storybook": "storybook dev -p 6006",
+    "build-storybook": "storybook build"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",
@@ -27,14 +29,17 @@
     "typewriter-effect": "^3.3.0"
   },
   "devDependencies": {
+    "@storybook/nextjs-vite": "^10.6.9",
     "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "storybook": "^10.6.9",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
+    "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }
 }

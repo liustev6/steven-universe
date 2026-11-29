@@ -8,8 +8,10 @@ import { DoorAutomation } from "./doorAutomation";
 import { DoorController } from "./doorController";
 import { lobbyConfig, type Interactable, type InteractionAction } from "./lobbyConfig";
 import { isPointerLocked, mouseUsesCrosshair } from "./PlayerControls";
+import { useWelcomeBoard } from "./useWelcomeBoard";
+import { CLASSIC_HREF, GITHUB_REPO, type Tile, type TileId } from "./welcomeBoard";
 
-const { assets, door: doorConfig, interactables, interaction, render, player } = lobbyConfig;
+const { assets, door: doorConfig, interactables, interaction, render, player, welcomeBoard } = lobbyConfig;
 type InteractableName = keyof typeof interactables;
 
 /** Object name → the interactable it presses: itself, or the button whose hit area it's part of. */
@@ -75,14 +77,25 @@ function findInteractable(object: Object3D | null, scene: Object3D): Object3D | 
   return null;
 }
 
+/** What the welcome board's tiles say when pointed at. */
+const tileHint = (tile: Tile) => (tile.id === "guide" ? `${tile.label} (coming soon)` : tile.label);
+
+/** What a welcome-board tile does. */
+function runTile(id: TileId, onGuide?: () => void) {
+  if (id === "classic") window.location.assign(CLASSIC_HREF);
+  else if (id === "github") window.open(GITHUB_REPO, "_blank", "noopener,noreferrer");
+  else onGuide?.();
+}
+
 /**
  * The lobby (floor_1.glb) and the lift (shell.glb), placed so the room centre is the origin,
- * with the door controller and the clickable buttons.
+ * with the door controller, the clickable buttons, and the live welcome board on the wall screen.
  */
 export function LobbyScene({
   doorRef,
   hover,
   onHoverChange,
+  onGuide,
 }: {
   doorRef: RefObject<DoorController | null>;
   /**
@@ -91,30 +104,43 @@ export function LobbyScene({
    */
   hover: boolean;
   onHoverChange: (label: string | null) => void;
+  /** "Guide to explore" on the welcome board. */
+  onGuide?: () => void;
 }) {
   const shell = useGLTF(assets.shell);
   const floor = useGLTF(assets.floor);
   // three.js objects are read through get() so they're mutated outside React's render.
   const get = useThree((s) => s.get);
   const hovered = useRef<Object3D | null>(null);
+  const hoveredTile = useRef<TileId | null>(null);
+  const hoverLabel = useRef<string | null>(null);
   /** The last pointer was a mouse (aims with the crosshair) rather than touch (taps). */
   const usingMouse = useRef(true);
   /** The current press may click a button (not the click that captures the mouse). */
   const armed = useRef(false);
   const [automation] = useState(() => new DoorAutomation({ ...doorConfig, playerRadius: player.radius }));
 
-  const setHovered = (next: Object3D | null) => {
-    const prev = hovered.current;
-    if (prev === next) return;
-    if (prev) setGlow(prev, false);
-    if (next) setGlow(next, true);
-    hovered.current = next;
-    onHoverChange(next ? interactables[next.name as InteractableName].label : null);
-  };
-
   const maxAnisotropy = get().gl.capabilities.getMaxAnisotropy();
   prepare(shell.scene, maxAnisotropy);
   prepare(floor.scene, maxAnisotropy);
+  const board = useWelcomeBoard(floor.scene, hover ? welcomeBoard.pixelRatio.mouse : welcomeBoard.pixelRatio.touch);
+
+  /** What's pointed at: a button (it glows) or a welcome-board tile (it lights up), or nothing. */
+  const setHovered = (next: Object3D | null, tile: Tile | null = null) => {
+    const prev = hovered.current;
+    if (prev !== next) {
+      if (prev) setGlow(prev, false);
+      if (next) setGlow(next, true);
+      hovered.current = next;
+    }
+    hoveredTile.current = tile?.id ?? null;
+    board.setHovered(hoveredTile.current);
+    const label = next ? interactables[next.name as InteractableName].label : tile ? tileHint(tile) : null;
+    if (label !== hoverLabel.current) {
+      hoverLabel.current = label;
+      onHoverChange(label);
+    }
+  };
 
   useEffect(() => {
     const door = new DoorController(shell.scene, shell.animations, doorConfig);
@@ -130,7 +156,7 @@ export function LobbyScene({
     // so walking with the keys updates what's under the crosshair or cursor, and its reach.
     // Once a captured mouse is released (Esc), nothing is aimed at.
     if (isPointerLocked(gl.domElement) || (usingMouse.current && !mouseUsesCrosshair())) events.update?.();
-    else if (usingMouse.current && hovered.current) setHovered(null);
+    else if (usingMouse.current && (hovered.current || hoveredTile.current)) setHovered(null);
 
     const door = doorRef.current;
     if (!door) return;
@@ -167,7 +193,9 @@ export function LobbyScene({
   const onPointerMove = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     usingMouse.current = e.pointerType === "mouse";
-    setHovered(canAim(e) ? pick(e) : null);
+    if (!canAim(e)) return setHovered(null);
+    const tile = board.tileAt(e);
+    setHovered(tile ? null : pick(e), tile);
   };
   const onPointerOut = () => setHovered(null);
   const onPointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -179,6 +207,8 @@ export function LobbyScene({
     e.stopPropagation();
     if (!armed.current) return; // the click that captured the mouse
     if (e.delta > interaction.clickTolerancePx) return; // that was a drag to look around
+    const tile = board.tileAt(e);
+    if (tile) return runTile(tile.id, onGuide);
     const target = pick(e);
     if (target) run(interactables[target.name as InteractableName].action);
   };

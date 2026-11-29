@@ -7,6 +7,12 @@
   --color-primary-light: #c351f5;
   --color-background: #000000;
   --color-background-card: #000000;
+
+  /* The lobby's screens (LobbyWelcomeScreen): frosted glass over deep navy. */
+  --color-glass-ink: #eef8fc;
+  --color-glass-soft: #d8ecf6;
+  --color-glass-muted: #7d97a4;
+  --color-glass-accent: #6fd3ff;
 }
 
 /* Scrollbar Styling */

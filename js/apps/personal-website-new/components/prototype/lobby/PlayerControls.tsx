@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { moveCircle, v2 } from "./collision";
 import type { DoorController } from "./doorController";
@@ -30,6 +30,16 @@ let pointerLockWorked = false;
 let pointerLockRefused = false;
 export const mouseUsesCrosshair = () => !pointerLockRefused;
 
+/** Where the player starts: the spawn point, or `?at=x,z,yawDegrees` from the URL (debug). */
+function startPose() {
+  const { spawn, spawnYaw } = lobbyConfig.player;
+  const at = new URLSearchParams(window.location.search).get(lobbyConfig.debug.startParam)?.split(",").map(Number);
+  if (at && at.length >= 2 && at.every(Number.isFinite)) {
+    return { position: v2(at[0], at[1]), yaw: ((at[2] ?? 0) * Math.PI) / 180 };
+  }
+  return { position: v2(spawn.x, spawn.z), yaw: spawnYaw };
+}
+
 /**
  * First-person walking, FPS-style: click to capture the mouse and look around with it, WASD or
  * the arrow keys to move. On touch screens, drag to look and walk with the on-screen stick
@@ -47,8 +57,10 @@ export function PlayerControls({
   const get = useThree((s) => s.get);
   const { player } = lobbyConfig;
 
-  const position = useRef(v2(player.spawn.x, player.spawn.z));
-  const yaw = useRef(player.spawnYaw);
+  // Canvas children only render in the browser, so reading the URL here is safe.
+  const [start] = useState(startPose);
+  const position = useRef(start.position);
+  const yaw = useRef(start.yaw);
   const pitch = useRef(0);
   const pressed = useRef(new Set<string>());
 

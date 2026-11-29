@@ -56,23 +56,43 @@ describe("collision shapes", () => {
   });
 });
 
-describe("lobby colliders (room-centre coordinates)", () => {
-  it("stops at the curved screen-end wall", () => {
-    const p = walk([2.5, -3], [0, -1], 10);
-    expect(Math.hypot(p.x, p.z + 0.5)).toBeCloseTo(4 - r, 2); // head arc: radius 4 around (0, -0.5)
+describe("lobby colliders (the round room)", () => {
+  /** The wall's circle: radius 4 around (0, 0.5), under the ring light. */
+  const fromCentre = (p: { x: number; z: number }) => Math.hypot(p.x, p.z - 0.5);
+
+  it("stops at the round wall, one radius in, all the way round", () => {
+    // Straight out from the centre in every direction that's clear of the desk, pillars and bay.
+    for (const deg of [10, 0, -15, -60, -120, -165, 180, 170]) {
+      const a = (deg * Math.PI) / 180;
+      const p = walk([0, 0.5], [Math.cos(a), Math.sin(a)], 6);
+      expect(fromCentre(p), `${deg}°`).toBeCloseTo(4 - r, 2);
+    }
   });
 
-  it("stops at a straight side wall", () => {
-    expect(walk([0, 0], [1, 0], 10).x).toBeCloseTo(3.464 - r, 3);
+  it("stops at the curved screen-end wall beside the desk", () => {
+    expect(fromCentre(walk([2.3, 0], [0, -1], 10))).toBeCloseTo(4 - r, 2);
   });
 
   it("stops at the reception desk's front", () => {
-    expect(walk([0, 0], [0, -1], 5).z).toBeCloseTo(-1.562 + r, 3); // front face at z = -1.562
+    expect(walk([0, 0.5], [0, -1], 5).z).toBeCloseTo(-0.721 + r, 3); // front face at z = -0.721
   });
 
-  it("keeps clear of a corner pillar", () => {
-    const p = walk([2.5, 1.5], [1, 1], 5);
-    expect(Math.hypot(p.x - 3.354, p.z - 2.436)).toBeCloseTo(0.229 + r, 3);
+  it("keeps clear of a pillar", () => {
+    const pillar = v2(3.324, 2.699);
+    const p = walk([2.6, 1.8], [pillar.x - 2.6, pillar.z - 1.8], 5);
+    expect(Math.hypot(p.x - pillar.x, p.z - pillar.z)).toBeCloseTo(0.206 + r, 3);
+  });
+
+  it("can't reach the host behind the desk", () => {
+    const p = walk([2.6, -1.9], [-1, 0], 6); // along behind the desk, towards the host
+    expect(Math.hypot(p.x - 0, p.z + 1.92)).toBeGreaterThanOrEqual(0.3 + r - 1e-3);
+  });
+
+  it("spawns standing clear of everything", () => {
+    const { spawn } = lobbyConfig.player;
+    const p = v2(spawn.x, spawn.z);
+    moveCircle(p, 0, 0, r, staticColliders); // resolve in place: nothing should push it
+    expect(p).toEqual(spawn);
   });
 
   it("stops at the wall beside the lift door", () => {

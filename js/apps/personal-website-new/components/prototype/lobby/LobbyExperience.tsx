@@ -15,6 +15,7 @@ import { lobbyConfig } from "./lobbyConfig";
 import { PlayerControls } from "./PlayerControls";
 import { RotatePrompt } from "./RotatePrompt";
 import { TouchJoystick } from "./TouchJoystick";
+import { CLASSIC_HREF, GITHUB_REPO } from "./welcomeBoard";
 
 /**
  * R3F's pointer events, except that while the mouse is captured (pointer lock) every raycast
@@ -105,6 +106,22 @@ export default function LobbyExperience() {
       </Canvas>
 
       <LoadingOverlay />
+
+      {/*
+        The welcome board's links for keyboards and screen readers, which can't point at the wall
+        screen: hidden until tabbed to.
+      */}
+      <nav
+        aria-label="Lobby"
+        className="sr-only flex gap-2 focus-within:not-sr-only focus-within:absolute focus-within:left-4 focus-within:top-4"
+      >
+        <a className="rounded-lg bg-black/70 px-3 py-2 text-sm text-white" href={CLASSIC_HREF}>
+          Return to 2D site
+        </a>
+        <a className="rounded-lg bg-black/70 px-3 py-2 text-sm text-white" href={GITHUB_REPO} target="_blank" rel="noreferrer">
+          View on GitHub
+        </a>
+      </nav>
 
       {device === "mouse" && (
         // How to switch mouse mode from the current one.
