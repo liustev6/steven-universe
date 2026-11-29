@@ -286,8 +286,8 @@ const myServer: FloorConfig = {
   },
   lighting: {
     glbLights: false, // it has none: its lights are area lights (below)
-    // A dark room (Blender's world is 0.01 grey, as the theatre's): the neon, the screens and the
-    // PC carry it, so almost no fill.
+    // A dark room (Blender's world is 0.01 grey, as the theatre's): the neon and the screens carry
+    // it, so almost no fill.
     bounceFill: { fromAbove: 0.002, fromBelow: 0.01, color: "#ffffff" },
     environmentIntensity: 0.005,
     areaLights: [
@@ -295,10 +295,10 @@ const myServer: FloorConfig = {
       // where the rainbow starts; NeonLoop turns them with it.
       ...(
         [
-          ["F3 Neon light (lift wall)", [0, 2.925, 4.07], [0, 2.218, 3.363], 4.44, 14.8, [1, 0.727, 0]],
-          ["F3 Neon light (right wall)", [2.22, 2.925, 1.6], [1.513, 2.218, 1.6], 4.94, 16.467, [0, 1, 0.238]],
-          ["F3 Neon light (far wall)", [0, 2.925, -0.87], [0, 2.218, -0.163], 4.44, 14.8, [0, 0.273, 1]],
-          ["F3 Neon light (left wall)", [-2.22, 2.925, 1.6], [-1.513, 2.218, 1.6], 4.94, 16.467, [1, 0, 0.784]],
+          ["F3 Neon light (lift wall)", [0, 2.925, 4.07], [0, 2.218, 3.363], 4.44, 4.933, [1, 0.727, 0]],
+          ["F3 Neon light (right wall)", [2.22, 2.925, 1.6], [1.513, 2.218, 1.6], 4.94, 5.489, [0, 1, 0.238]],
+          ["F3 Neon light (far wall)", [0, 2.925, -0.87], [0, 2.218, -0.163], 4.44, 4.933, [0, 0.273, 1]],
+          ["F3 Neon light (left wall)", [-2.22, 2.925, 1.6], [-1.513, 2.218, 1.6], 4.94, 5.489, [1, 0, 0.784]],
         ] as const
       ).map(([name, position, target, width, blenderWatts, color]): AreaLightConfig => ({
         name,
@@ -317,15 +317,6 @@ const myServer: FloorConfig = {
         height: 0.3,
         blenderWatts: 10,
         color: [0.75, 0.88, 1],
-      },
-      {
-        name: "F3 PC glow", // the PC's glass side (its fans, cooler and GPU lit inside), facing the room
-        position: [2.0, 1.012, 0.42],
-        target: [1.0, 1.012, 0.42],
-        width: 0.43,
-        height: 0.42,
-        blenderWatts: 6,
-        color: [0.45, 0.55, 1],
       },
     ],
   },
