@@ -16,11 +16,15 @@ finds an entity id gone (renamed).
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
+from collections import Counter
 from dataclasses import dataclass
 from typing import Callable
 
 from app.home.hass import HomeAssistant, Registries
+
+logger = logging.getLogger(__name__)
 
 KINDS = {"switch": "switch", "light": "switch"}        # HA domain -> the tools' kind
 OPT_OUT_LABEL = "no_agent"                              # the label id of a label named "no_agent"
@@ -80,47 +84,87 @@ def derive(reg: Registries, states: dict[str, dict]) -> list[Device]:
 class HomeDevices:
     """The exposed devices, re-derived from HA at most every `refresh` seconds (one WebSocket session and
     one states read), or sooner when asked (a call found an entity id gone), but never more often than
-    every `min_refresh` seconds: an entity HA lists without a state mustn't make every call re-read."""
+    every `min_refresh` seconds: an entity HA lists without a state mustn't make every call re-read.
+
+    Listing the tools never waits on HA (`for_listing`, stale-while-revalidate): a stale list is served
+    as it is and re-read in the background; only the first listing, with no list yet, waits, at most
+    `listing_wait` seconds."""
 
     def __init__(self, hass: HomeAssistant, *, refresh: float = 60, min_refresh: float = 10,
-                 clock: Callable[[], float] = time.monotonic):
+                 listing_wait: float = 1.0, clock: Callable[[], float] = time.monotonic):
         self.hass, self.refresh, self.min_refresh, self.clock = hass, refresh, min_refresh, clock
+        self.listing_wait = listing_wait
         self._devices: list[Device] = []
         self._read_at: float | None = None
         self._lock = asyncio.Lock()
+        self._background: asyncio.Task | None = None
 
-    def last(self) -> list[Device]:
-        """The last list read, however old (empty before the first): for when HA can't be asked now."""
-        return self._devices
+    def _age(self) -> float | None:
+        return None if self._read_at is None else self.clock() - self._read_at
 
-    async def get(self, *, stale: bool = False) -> list[Device]:
-        """The devices; `stale`: the caller found the list out of date, re-read it if allowed."""
+    async def get(self, *, stale: bool = False, now: bool = False) -> list[Device]:
+        """The devices; `stale`: the caller found the list out of date, re-read it if allowed; `now`: re-read
+        it whatever its age (an action about to go to an entity id HA no longer has)."""
         async with self._lock:
-            age = None if self._read_at is None else self.clock() - self._read_at
-            if age is None or age >= self.refresh or (stale and age >= self.min_refresh):
+            age = self._age()
+            if now or age is None or age >= self.refresh or (stale and age >= self.min_refresh):
                 reg = await self.hass.registries(exposed)
                 self._devices = derive(reg, await self.hass.states())
                 self._read_at = self.clock()
             return self._devices
 
+    async def for_listing(self) -> list[Device]:
+        """The devices for a tool's definition, without waiting on HA (see the class)."""
+        age = self._age()
+        if age is not None and age < self.refresh:
+            return self._devices
+        if self._background is None or self._background.done():
+            self._background = asyncio.create_task(self._refresh_quietly())
+        if age is None:                                   # nothing to serve yet: wait a little for it
+            try:
+                await asyncio.wait_for(asyncio.shield(self._background), self.listing_wait)
+            except TimeoutError:
+                pass
+        return self._devices
+
+    async def _refresh_quietly(self) -> None:
+        try:
+            await self.get()
+        except Exception as e:                             # a background task: logged, never raised
+            logger.warning("re-reading Home Assistant's devices failed: %s", getattr(e, "message", type(e).__name__))
+
+
+def _with_area(d: Device) -> str:
+    return f"{d.name} ({d.area or 'no area'})"
+
 
 def labels(devices: list[Device]) -> dict[str, Device]:
-    """Each device by the name the model uses for it: HA's name, with the area added when two share a name
-    ("Lamp (Bedroom)", "Lamp (Kitchen)"). Insertion order follows `devices`."""
-    counts: dict[str, int] = {}
-    for d in devices:
-        counts[d.name.casefold()] = counts.get(d.name.casefold(), 0) + 1
-    return {(f"{d.name} ({d.area or 'no area'})" if counts[d.name.casefold()] > 1 else d.name): d for d in devices}
+    """Each device by a name the model can use for it, one per device: HA's name; with the area when two
+    share the name ("Lamp (Kitchen)"); with the entity id too when they share the area as well ("Lamp
+    (Bedroom, switch.lamp_3)"). Insertion order follows `devices`."""
+    names = Counter(d.name.casefold() for d in devices)
+    named_in_area = Counter(_with_area(d).casefold() for d in devices)
+
+    def label(d: Device) -> str:
+        if names[d.name.casefold()] == 1:
+            return d.name
+        if named_in_area[_with_area(d).casefold()] == 1:
+            return _with_area(d)
+        return f"{d.name} ({d.area or 'no area'}, {d.entity})"
+
+    return {label(d): d for d in devices}
 
 
 def resolve(devices: list[Device], ref: str) -> list[Device]:
-    """The devices `ref` names, ignoring case and spaces at the ends: its id, its label, its name or an
-    alias. More than one: ambiguous (two "Lamp"s); none: unknown."""
+    """The devices `ref` names, ignoring case and spaces at the ends, tried in turn: an id, a label, a name
+    with its area ("Lamp (Bedroom)"), a name or an alias. More than one: ambiguous; none: unknown."""
     key = ref.strip().casefold()
-    for match in (lambda lab, d: d.id.casefold() == key,
-                  lambda lab, d: lab.casefold() == key,
-                  lambda lab, d: d.name.casefold() == key or key in (a.casefold() for a in d.aliases)):
-        found = [d for lab, d in labels(devices).items() if match(lab, d)]
+    by_label = {label.casefold(): d for label, d in labels(devices).items()}
+    for match in (lambda d: d.id.casefold() == key,
+                  lambda d: by_label.get(key) is d,
+                  lambda d: _with_area(d).casefold() == key,
+                  lambda d: d.name.casefold() == key or key in (a.casefold() for a in d.aliases)):
+        found = [d for d in devices if match(d)]
         if found:
             return found
     return []

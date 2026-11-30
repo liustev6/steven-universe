@@ -1,6 +1,8 @@
 """home/switch_set (tools.md 5.8, TL17, TL19, TL20): its definition made from HA's devices when the tools are
 listed, the call by name, alias or id on both interfaces, and what it refuses."""
 
+import time
+
 import pytest
 from pydantic import BaseModel
 
@@ -46,7 +48,7 @@ async def test_the_definition_is_made_from_ha_s_devices(mcp, issuer):
 
 
 @pytest.mark.anyio
-async def test_the_definition_follows_ha(mcp, issuer, home, clock):
+async def test_the_definition_follows_ha(mcp, issuer, home, clock, home_devices):
     token = issuer.token("pi-server", ["home/"])
     async with mcp[0].session_manager.run():
         await list_and_call(mcp, token, running=True)
@@ -54,9 +56,12 @@ async def test_the_definition_follows_ha(mcp, issuer, home, clock):
         home.entities.append(entity("reg-desk", "switch.desk_lamp"))
         home.states["switch.desk_lamp"] = ("off", "Desk Lamp")
         clock.now += 61
+        stale, _ = await list_and_call(mcp, token, running=True)    # served at once, re-read behind it
+        await home_devices._background
         tools, _ = await list_and_call(mcp, token, running=True)
-    assert tools["home_switch_set"].input_schema["properties"]["device"]["enum"] == [
-        "Desk Lamp", "Bathroom Fan", "Bed Room Light Switch", "Kitchen Light"]    # no area sorts first
+    enum = lambda t: t["home_switch_set"].input_schema["properties"]["device"]["enum"]  # noqa: E731
+    assert enum(stale) == ["Bed Room Light Switch", "Washroom Plug", "Kitchen Light"]
+    assert enum(tools) == ["Desk Lamp", "Bathroom Fan", "Bed Room Light Switch", "Kitchen Light"]  # no area first
 
 
 @pytest.mark.anyio
@@ -68,6 +73,29 @@ async def test_ha_down_while_listing(mcp, issuer, home, clock):
         clock.now += 61
         tools, _ = await list_and_call(mcp, token, running=True)
     assert "Washroom Plug" in tools["home_switch_set"].input_schema["properties"]["device"]["enum"]   # the last list
+
+
+@pytest.mark.anyio
+async def test_listing_never_waits_on_a_slow_ha(mcp, issuer, home, clock, home_devices):
+    token = issuer.token("pi-server", ["weather/", "home/"])
+    async with mcp[0].session_manager.run():
+        home.stall = 2.0                                     # HA answers, but slowly
+        started = time.monotonic()
+        tools, _ = await list_and_call(mcp, token, running=True)
+        assert time.monotonic() - started < 1.0              # the first listing waits at most listing_wait (0.2 s)
+        assert "enum" not in tools["home_switch_set"].input_schema["properties"]["device"]
+        assert {"weather_current", "weather_forecast", "home_devices"} <= set(tools)
+        home.stall = 0.0
+        home_devices._background.cancel()
+        await list_and_call(mcp, token, running=True)        # a new read starts
+        await home_devices._background
+        clock.now += 61                                      # stale: and HA slow again
+        home.stall = 2.0
+        started = time.monotonic()
+        tools, _ = await list_and_call(mcp, token, running=True)
+        assert time.monotonic() - started < 1.0              # stale served at once, no wait at all
+        assert "Washroom Plug" in tools["home_switch_set"].input_schema["properties"]["device"]["enum"]
+        home_devices._background.cancel()
 
 
 @pytest.mark.anyio
@@ -125,6 +153,24 @@ async def test_unknown_over_mcp_tells_the_model_the_names(mcp, issuer, home):
     assert home.actions == []
 
 
+def test_two_devices_with_one_name_and_area(api, issuer, home):
+    # Three lamps: two in the bedroom, one in the kitchen. Each keeps its own label; none is lost.
+    for reg_id, entity_id, area in (("reg-lamp-1", "switch.lamp_1", "bedroom"), ("reg-lamp-3", "switch.lamp_3", "bedroom"),
+                                    ("reg-lamp-2", "switch.lamp_2", "kitchen")):
+        home.entities.append(entity(reg_id, entity_id, area_id=area))
+        home.states[entity_id] = ("off", "Lamp")
+    tools = api.get("/v1/tools", headers=bearer(issuer.token("c", ["home/"]))).json()["tools"]
+    enum = next(t for t in tools if t["name"] == "home/switch_set")["arguments"]["properties"]["device"]["enum"]
+    assert enum[:3] == ["Bed Room Light Switch", "Lamp (Bedroom, switch.lamp_1)", "Lamp (Bedroom, switch.lamp_3)"]
+    assert "Lamp (Kitchen)" in enum
+    for ambiguous in ("lamp", "Lamp (Bedroom)"):
+        r = patch(api, issuer, ambiguous, {"on": True})
+        assert r.status_code == 409 and "Lamp (Bedroom, switch.lamp_1), Lamp (Bedroom, switch.lamp_3)" in r.json()["detail"]
+    assert patch(api, issuer, "lamp (bedroom, switch.lamp_3)", {"on": True}).status_code == 200
+    assert patch(api, issuer, "reg-lamp-1", {"on": True}).status_code == 200      # every one reachable by id
+    assert home.actions == [("switch.turn_on", "switch.lamp_3"), ("switch.turn_on", "switch.lamp_1")]
+
+
 def test_two_devices_with_one_name(api, issuer, home):
     home.entities.append(entity("reg-lamp-1", "switch.lamp_1", area_id="bedroom"))
     home.entities.append(entity("reg-lamp-2", "switch.lamp_2", area_id="kitchen"))
@@ -133,6 +179,23 @@ def test_two_devices_with_one_name(api, issuer, home):
     assert r.status_code == 409 and "Lamp (Bedroom), Lamp (Kitchen)" in r.json()["detail"]
     assert patch(api, issuer, "Lamp (Kitchen)", {"on": True}).status_code == 200
     assert home.actions == [("switch.turn_on", "switch.lamp_2")]
+
+
+def test_switching_by_id_right_after_a_rename_uses_the_new_entity_id(api, issuer, home):
+    patch(api, issuer, "reg-plug", {"on": True})             # the list read, with the old entity id
+    home.rename(PLUG, "switch.bathroom_fan", "Bathroom Fan")
+    r = patch(api, issuer, "reg-plug", {"on": False})        # at once: within min_refresh, within the minute
+    assert r.status_code == 200 and r.json()["done"] and r.json()["name"] == "Bathroom Fan"
+    assert home.actions[-1] == ("switch.turn_off", "switch.bathroom_fan")
+
+
+def test_a_device_removed_from_ha_is_not_switched(api, issuer, home):
+    patch(api, issuer, "reg-plug", {"on": True})
+    home.entities = [e for e in home.entities if e["id"] != "reg-plug"]
+    del home.states[PLUG]
+    r = patch(api, issuer, "reg-plug", {"on": False})
+    assert r.status_code == 404 and "no longer in Home Assistant" in r.json()["detail"]
+    assert home.actions == [("switch.turn_on", PLUG)]
 
 
 def test_a_device_renamed_in_ha_is_found_by_its_new_name(api, issuer, home, clock):

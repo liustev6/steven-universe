@@ -3,6 +3,7 @@ policy issues them), a fake Open-Meteo, a fake Home Assistant, and tools-service
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 import uuid
@@ -136,6 +137,7 @@ class FakeHomeAssistant:
         self.actions: list[tuple[str, str]] = []           # (service, entity_id), as HA received them
         self.down = False
         self.slow = False                                   # actions time out
+        self.stall = 0.0                                    # seconds each registry read hangs (a slow HA)
 
     def rename(self, old: str, new: str, name: str) -> None:
         """As HA's UI does: the entity id and the name change; the registry id stays."""
@@ -200,6 +202,8 @@ class FakeHomeAssistant:
         @asynccontextmanager
         async def websocket():
             token = hass._token()
+            if fake.stall:
+                await asyncio.sleep(fake.stall)
             if fake.down:
                 raise ToolError("Home Assistant is unreachable (ConnectionRefusedError)")
             if token != HA_TOKEN:
@@ -259,11 +263,16 @@ def clock() -> Clock:
 
 
 @pytest.fixture
-def registry(weather, hass, clock) -> Registry:
+def home_devices(hass, clock) -> HomeDevices:
+    return HomeDevices(hass, refresh=60, min_refresh=10, listing_wait=0.2, clock=clock)
+
+
+@pytest.fixture
+def registry(weather, hass, home_devices) -> Registry:
     r = Registry()
     weather_tools.register(r, weather)
     pi_tools.register(r)
-    home_tools.register(r, hass, HomeDevices(hass, refresh=60, min_refresh=10, clock=clock))
+    home_tools.register(r, hass, home_devices)
     return r
 
 

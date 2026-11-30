@@ -5,7 +5,8 @@
 
 home/switch_set's definition is made when the tools are listed (TL19): its `device` argument's choices are
 the switches HA has now (names; the area added when two share one), and its description names each with
-its area and aliases, all from the devices cache (at most a minute old). Names, areas and aliases only:
+its area and aliases, all from the devices cache (a minute old, served stale while it's re-read: listing
+never waits on HA). Names, areas and aliases only:
 never a state, which would be stale within seconds and change the prompt every session. Its first
 sentence names no device: agent-service copies that sentence into the session's instructions, which stay
 the same from session to session. The call checks the device again against the current list.
@@ -72,9 +73,14 @@ def register(registry: Registry, hass: HomeAssistant, home: HomeDevices) -> None
             names = ", ".join(labels(await switches())) or "none"
             raise ToolError(f"unknown device {args.device!r}; the switches are: {names}", 404)
         if len(found) > 1:
+            named = {d.id: label for label, d in labels(await switches()).items()}
             raise ToolError(f"{args.device!r} is more than one device; say which: "
-                            + ", ".join(f"{d.name} ({d.area or 'no area'})" for d in found), 409)
+                            + ", ".join(named.get(d.id, d.name) for d in found), 409)
         d = found[0]
+        if await hass.state(d.entity) is None:               # its entity id renamed in HA since the list was read
+            d = next((x for x in await home.get(now=True) if x.id == d.id), None)
+            if d is None:
+                raise ToolError(f"{found[0].name} is no longer in Home Assistant", 404)
         changed = await hass.turn(d.entity, args.on)
         state = next((s for s in changed if s.get("entity_id") == d.entity), None) or await hass.state(d.entity)
         now = switch_state(state)
@@ -82,10 +88,7 @@ def register(registry: Registry, hass: HomeAssistant, home: HomeDevices) -> None
                 "done": now["on"] == args.on}
 
     async def switch_set_listing(principal: Principal) -> Listing:
-        try:
-            devices = [d for d in await home.get() if d.kind == "switch"]
-        except ToolError:                                     # HA can't be asked now: the last list read
-            devices = [d for d in home.last() if d.kind == "switch"]
+        devices = [d for d in await home.for_listing() if d.kind == "switch"]   # never waits on HA
         schema = SwitchSet.model_json_schema()
         if not devices:
             return Listing(SWITCH_SET + " Call home_devices first for the devices' names.", schema)
