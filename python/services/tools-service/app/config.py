@@ -29,5 +29,12 @@ class Settings(BaseSettings):
     WEATHER_CACHE_SECONDS: int = 300
     UPSTREAM_TIMEOUT_SECONDS: float = 10.0
 
+    # Home Assistant (tools.md TL22): its REST API, plain HTTP on the LAN, with the agent user's token
+    # (a file from OpenBao, mounted from /etc/tools-service/credentials). What it exposes: home.yaml (TL18).
+    HOME_URL: str = "http://ha.lan.liustev6.ca"
+    HOME_TOKEN_FILE: Path = Path("/run/secrets/home_assistant_token")
+    HOME_DEVICES_FILE: Path = Path("/etc/tools-service/home.yaml")
+    HOME_TIMEOUT_SECONDS: float = 3.0
+
     LOG_LEVEL: str = "INFO"
     REVISION: str = "unknown"                # the image's commit (Dockerfile)

@@ -156,10 +156,10 @@ clients:
     grants:
       speech-service:                    # its deploy's smoke test: a sentence spoken, a clip heard
         scopes: [speech:create, speech:transcribe]
-      tools-service:                     # its deploy's smoke test: one tool, so the filter shows
+      tools-service:                     # its deploy's smoke test: single tools, so the filter shows; home/devices only reads
         scopes: [tools:call]
         authorization_details:
-          - {type: tool_access, actions: [call], locations: ["weather/forecast"]}
+          - {type: tool_access, actions: [call], locations: ["weather/forecast", "home/devices"]}
       api-service:
         scopes: [chat:read, chat:write]
       agent-service:

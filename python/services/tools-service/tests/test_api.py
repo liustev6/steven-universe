@@ -7,7 +7,9 @@ from tests.conftest import bearer
 
 
 def test_health_needs_no_token(api):
-    assert api.get("/health").json() == {"status": "healthy", "version": "test", "tools": 3}
+    assert api.get("/health").json() == {
+        "status": "healthy", "version": "test", "tools": 4,
+        "home_assistant": {"configured": True, "reached": True, "token_accepted": True}}
 
 
 def test_a_token_is_required(api, issuer):

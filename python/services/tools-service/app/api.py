@@ -1,16 +1,20 @@
 """The REST API (host 443), for apps: Hey Pi's dashboard through pi-server, the phone through
 api-service (tools.md TL13). The same tools, check and audit as MCP (app.registry.call).
 
-    GET /health                                   liveness (no token)
+    GET /health                                   liveness, and what it depends on (no token)
     GET /v1/tools                                 the tools this token may call
     GET /v1/weather/current?place=…               weather/current
     GET /v1/weather/forecast?place=…&days=…       weather/forecast
+    GET /v1/home/devices                          home/devices
 
 Every route but /health needs a token for tools-service with `tools:call`; each tool route also needs
 its tool granted (403 otherwise). Errors are RFC 9457 problem details.
 """
 
 from __future__ import annotations
+
+import asyncio
+from typing import Awaitable, Callable
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -32,13 +36,18 @@ def describe(tool: Tool) -> dict:
             "read_only": tool.read_only, "api": tool.api_path, "arguments": tool.arguments.model_json_schema()}
 
 
-def create_api(registry: Registry, auth: ServiceAuth, *, revision: str) -> FastAPI:
+def create_api(registry: Registry, auth: ServiceAuth, *, revision: str,
+               checks: dict[str, Callable[[], Awaitable[dict]]] | None = None) -> FastAPI:
+    """`checks`: what /health reports on besides itself (Home Assistant: reached, the token accepted).
+    They inform and never make tools-service unhealthy: a tool's service down is that tool's error."""
     app = FastAPI(title="tools-service", docs_url=None, redoc_url=None, openapi_url=None)
     caller = auth.require(SCOPE)
+    checks = checks or {}
 
     @app.get("/health")
     async def health():
-        return {"status": "healthy", "version": revision, "tools": len(registry)}
+        results = await asyncio.gather(*(check() for check in checks.values()))
+        return {"status": "healthy", "version": revision, "tools": len(registry), **dict(zip(checks, results))}
 
     @app.get("/v1/tools")
     async def tools(p: Principal = Depends(caller)):

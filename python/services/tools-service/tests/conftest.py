@@ -1,10 +1,11 @@
 """Test helpers: a fake issuer signing real ES256 tokens (with tool_access details, as auth-service's
-policy issues them), a fake Open-Meteo, and tools-service's two apps wired to both."""
+policy issues them), a fake Open-Meteo, a fake Home Assistant, and tools-service's two apps wired to them."""
 
 from __future__ import annotations
 
 import time
 import uuid
+from pathlib import Path
 
 import httpx
 import jwt
@@ -15,15 +16,24 @@ from jwt.algorithms import ECAlgorithm
 from service_auth.fastapi_auth import ServiceAuth
 from service_auth.verifier import JWKSCache, TokenVerifier
 
-from app.pi import tools as pi_tools
 from app.api import create_api
+from app.home import tools as home_tools
+from app.home.devices import Device
+from app.home.hass import HomeAssistant
 from app.mcp_server import create_mcp
+from app.pi import tools as pi_tools
 from app.registry import Registry
 from app.weather import tools as weather_tools
 from app.weather.openmeteo import OpenMeteo
 
 ISSUER = "https://auth.test"
 MCP_URL = "http://testserver/mcp"
+HA_TOKEN = "ha-test-token-0123456789"
+DEVICES = [
+    Device(id="bedroom_light", entity="switch.bedroom_light", name="bedroom light", area="bedroom", kind="switch"),
+    Device(id="kitchen_light", entity="light.kitchen", name="kitchen light", area="kitchen", kind="switch"),
+    Device(id="gone", entity="switch.removed_from_ha", name="old plug", area="hall", kind="switch"),
+]
 
 
 class FakeIssuer:
@@ -88,6 +98,28 @@ class FakeOpenMeteo:
             "sunrise": ["2026-11-26T07:30"] * days, "sunset": ["2026-11-26T16:22"] * days}})
 
 
+class FakeHomeAssistant:
+    """HA's REST API: two switches (one off, one unreachable), the token checked; records each request."""
+
+    def __init__(self):
+        self.states = {"switch.bedroom_light": "on", "light.kitchen": "unavailable"}
+        self.requests: list[httpx.Request] = []
+        self.down = False
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.down:
+            raise httpx.ConnectTimeout("timed out", request=request)
+        if request.headers.get("authorization") != f"Bearer {HA_TOKEN}":
+            return httpx.Response(401, text="401: Unauthorized")
+        if request.url.path == "/api/":
+            return httpx.Response(200, json={"message": "API running."})
+        entity = request.url.path.removeprefix("/api/states/")
+        if entity not in self.states:
+            return httpx.Response(404, json={"message": "Entity not found."})
+        return httpx.Response(200, json={"entity_id": entity, "state": self.states[entity], "attributes": {}})
+
+
 @pytest.fixture
 def issuer() -> FakeIssuer:
     return FakeIssuer()
@@ -105,10 +137,29 @@ def weather(upstream) -> OpenMeteo:
 
 
 @pytest.fixture
-def registry(weather) -> Registry:
+def home() -> FakeHomeAssistant:
+    return FakeHomeAssistant()
+
+
+@pytest.fixture
+def token_file(tmp_path) -> Path:
+    path = tmp_path / "home_assistant_token"
+    path.write_text(HA_TOKEN + "\n")
+    return path
+
+
+@pytest.fixture
+def hass(home, token_file) -> HomeAssistant:
+    http = httpx.AsyncClient(base_url="http://ha.test", transport=httpx.MockTransport(home.handler))
+    return HomeAssistant(http, token_file)
+
+
+@pytest.fixture
+def registry(weather, hass) -> Registry:
     r = Registry()
     weather_tools.register(r, weather)
     pi_tools.register(r)
+    home_tools.register(r, hass, DEVICES)
     return r
 
 
@@ -119,8 +170,9 @@ def verifier(issuer) -> TokenVerifier:
 
 
 @pytest.fixture
-def api(registry, verifier):
-    with TestClient(create_api(registry, ServiceAuth(verifier), revision="test")) as c:
+def api(registry, verifier, hass):
+    with TestClient(create_api(registry, ServiceAuth(verifier), revision="test",
+                               checks={"home_assistant": hass.health})) as c:
         yield c
 
 

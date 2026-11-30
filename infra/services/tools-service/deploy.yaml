@@ -10,6 +10,8 @@ code: python/services/tools-service
 libs: [service-auth]                   # in the image (its Dockerfile copies it; CI checks)
 compose: python/services/tools-service/compose.yaml
 config: infra/services/tools-service/config.env        # -> /etc/tools-service/config.env
+files:                                                 # -> /etc/tools-service/<name>
+  - infra/services/tools-service/home.yaml             # the devices the home tools expose (tools.md TL18)
 url: https://tools.lan.liustev6.ca
 health: https://tools.lan.liustev6.ca/health
 smoke_test:
@@ -20,8 +22,12 @@ certificate:
   hook: python/services/tools-service/scripts/cert-hook.sh   # -> /usr/local/sbin/tools-service-cert-hook
 
 # Managed secrets: values in OpenBao at kv/<from>, written to <to> (mode 600) on every deploy.
-# tools-service has no identity of its own yet (it calls no LAN service): only the deploy's needs.
+# tools-service has no auth-service identity of its own (it calls no service of ours); Home Assistant's
+# token is the `agent` user's (home-assistant.md H7, tools.md TL22).
 secrets:
+  - from: services/tools-service/home_assistant_token
+    to: /etc/tools-service/credentials/home_assistant_token
+    owner: "10001:10001"
   - from: shared/smoke_test_client_secret
     to: /root/.secrets/smoke-test-client
     owner: "0:0"

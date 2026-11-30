@@ -1,0 +1,18 @@
+# What the home tools expose (docs/specs/agent-service/tools.md TL18): every deploy installs this file
+# as /etc/tools-service/home.yaml. A device not listed here doesn't exist for the agent or the panel.
+#   id      the tools' name for it (lowercase, _): in the API's paths, later in grants (TL21)
+#   entity  its Home Assistant entity (Settings › Devices & services › Entities)
+#   name    as you say it;  area: the room, as you say it
+#   kind    what can be done to it (TL17): switch = on/off (home/switch_set, reversible)
+# The devices themselves: docs/specs/home-assistant.md "Devices".
+devices:
+  - id: bedroom_light
+    entity: switch.bedroom_bed_room_light_switch      # the SwitchBot Bot on the light switch (switch mode)
+    name: bedroom light
+    area: bedroom
+    kind: switch
+  - id: washroom_plug
+    entity: switch.bedroom_washroom_plug              # Kasa HS103 at 192.168.50.51
+    name: washroom plug
+    area: bedroom
+    kind: switch

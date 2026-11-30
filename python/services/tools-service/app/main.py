@@ -4,7 +4,7 @@
     container 9443 (host 8443)   MCP, for agents                 (app.mcp_server)
 
 Both are served by uvicorn in one event loop, as agent-service's two listeners (control-plane.md C1),
-and share the tools, the weather cache and the token checks. On SIGTERM both stop together.
+and share the tools, the weather cache, Home Assistant's client and the token checks. On SIGTERM both stop together.
 """
 
 from __future__ import annotations
@@ -19,10 +19,13 @@ import httpx
 import uvicorn
 from service_auth.fastapi_auth import ServiceAuth
 
-from app.pi import tools as pi_tools
 from app.api import create_api
 from app.config import Settings
+from app.home import tools as home_tools
+from app.home.devices import load_devices
+from app.home.hass import HomeAssistant
 from app.mcp_server import AUDIENCE, create_mcp
+from app.pi import tools as pi_tools
 from app.registry import Registry
 from app.weather import tools as weather_tools
 from app.weather.openmeteo import OpenMeteo
@@ -30,12 +33,13 @@ from app.weather.openmeteo import OpenMeteo
 logger = logging.getLogger("app.main")
 
 
-def build_registry(settings: Settings, http: httpx.AsyncClient) -> Registry:
+def build_registry(settings: Settings, http: httpx.AsyncClient, hass: HomeAssistant) -> Registry:
     registry = Registry()
     weather_tools.register(registry, OpenMeteo(
         http, geocoding_url=settings.GEOCODING_URL, forecast_url=settings.FORECAST_URL,
         place_ttl=settings.PLACE_CACHE_SECONDS, weather_ttl=settings.WEATHER_CACHE_SECONDS))
     pi_tools.register(registry)
+    home_tools.register(registry, hass, load_devices(settings.HOME_DEVICES_FILE))
     return registry
 
 
@@ -57,12 +61,16 @@ def listener(app, port: int, settings: Settings) -> Listener:
 async def serve(settings: Settings) -> None:
     http = httpx.AsyncClient(timeout=settings.UPSTREAM_TIMEOUT_SECONDS,
                              headers={"User-Agent": "steven-universe-tools-service"})
-    registry = build_registry(settings, http)
+    hass_http = httpx.AsyncClient(base_url=settings.HOME_URL, timeout=settings.HOME_TIMEOUT_SECONDS,
+                                  headers={"User-Agent": "steven-universe-tools-service"})
+    hass = HomeAssistant(hass_http, settings.HOME_TOKEN_FILE)
+    registry = build_registry(settings, http, hass)
     auth = ServiceAuth.from_env(AUDIENCE)                       # SERVICE_AUTH_ISSUER
     mcp_server, mcp_app = create_mcp(
         registry, auth.verifier, issuer=os.environ["SERVICE_AUTH_ISSUER"], resource_url=settings.MCP_URL,
         allowed_hosts=settings.MCP_ALLOWED_HOSTS, revision=settings.REVISION)
-    servers = [listener(create_api(registry, auth, revision=settings.REVISION), settings.API_PORT, settings),
+    api = create_api(registry, auth, revision=settings.REVISION, checks={"home_assistant": hass.health})
+    servers = [listener(api, settings.API_PORT, settings),
                listener(mcp_app, settings.MCP_PORT, settings)]
     logger.info("tools: %s", ", ".join(t.location for t in registry))
 
@@ -79,6 +87,7 @@ async def serve(settings: Settings) -> None:
             await asyncio.gather(*(s.serve() for s in servers))
     finally:
         await http.aclose()
+        await hass_http.aclose()
         logger.info("stopped")
 
 

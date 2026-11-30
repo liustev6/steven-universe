@@ -35,15 +35,15 @@ Wi-Fi devices (Kasa switches) ◀── the LAN ──▶ VM 201
 ## Devices
 | Device | Connects by | Address | In HA | Class (G12) | Notes |
 |---|---|---|---|---|---|
-| Kasa smart Wi-Fi switch 1 | Wi-Fi; TP-Link Smart Home integration (local; newer firmware's KLAP, signed in with the TP-Link account) | 192.168.50.51 (`18:69:45:C8:7A:8B`) | ✅ | reversible | |
-| Kasa smart Wi-Fi switch 2 | Wi-Fi; the same | — | ✅ | reversible | |
-| Kasa smart Wi-Fi switches 3, 4 | Wi-Fi; the same | not on the main network (2026-11-30) | not yet | reversible | check each one's network in the Kasa app (the router's guest network can't reach HA), then add by IP |
-| SwitchBot Bot (switch mode, with its add-on) | Bluetooth; SwitchBot Bluetooth integration (local) | `EB:6B:01:06:73:7A` | — | reversible | heard at −95 dBm at pve01: commands may time out; an ESPHome Bluetooth proxy near it if they do (H5) |
+| Washroom plug (Kasa HS103 smart plug) | Wi-Fi; TP-Link Smart Home integration (local; newer firmware's KLAP, signed in with the TP-Link account) | 192.168.50.51 (`18:69:45:C8:7A:8B`) | ✅ `switch.bedroom_washroom_plug`, area Bedroom | reversible | its LED switch (`switch.bedroom_washroom_plug_led`) isn't exposed to the tools |
+| Bedroom light: SwitchBot Bot on its wall switch (switch mode, with its add-on) | Bluetooth; SwitchBot Bluetooth integration (local) | `EB:6B:01:06:73:7A` | ✅ `switch.bedroom_bed_room_light_switch`, area Bedroom | reversible | heard at −95 dBm at pve01: commands may time out; an ESPHome Bluetooth proxy near it if they do (H5) |
+| Kasa smart Wi-Fi switches (4) | Wi-Fi; the same as the plug | not on the main network (2026-11-30) | not yet | reversible | check each one's network in the Kasa app (the router's guest network can't reach HA), then add by IP |
 | Aqara FP300 presence sensor | needs **Zigbee** (recommended: every setting; Zigbee2MQTT) or Thread/Matter (few settings; a border router) | — | not yet | read | ships with Thread/Matter firmware; the Aqara app switches it to Zigbee. Needs a radio passed to VM 201, like the Bluetooth (a Zigbee stick, e.g. Connect ZBT-2, on a USB extension) |
 | Chamberlain (likely myQ, the garage) | Wi-Fi | 192.168.50.10 (`64:52:99:15:F3:F0`) | no | sensitive | myQ blocks Home Assistant (2023); a local controller (ratgdo) would bring it in, and with it the first tool needing a confirmation |
 
 Each device's area is named as you say it ("kitchen", "bedroom"): that's what the agent's tools use.
-Every new device: a DHCP reservation for Wi-Fi ones, a row here, its class.
+Every new device: a DHCP reservation for Wi-Fi ones, a row here, its class, and (to reach the tools) a
+line in `infra/services/tools-service/home.yaml` ([tools.md](agent-service/tools.md) TL18).
 
 ## Decisions
 | ID | Decision | Why |
@@ -64,7 +64,7 @@ Every new device: a DHCP reservation for Wi-Fi ones, a row here, its class.
 | HA1 | **The VM**: the installer (H2), onboarding (owner account, home location, units), the boot order (H9), in [boot.md](boot.md) | ✅ 2026-11-30 |
 | HA2 | **Bluetooth** (H5): pve01's `bluetooth` service off, the adapter passed through, HA's Bluetooth integration | ✅ 2026-11-30: HAOS sees the controller and nearby devices (a SwitchBot among them) |
 | HA3 | **Name** (H4): `ha.lan.liustev6.ca`, from the LAN and over Tailscale | ✅ 2026-11-30 |
-| HA4 | **The first devices**: integrations, areas named as you say them; the rest join as they're set up ("Devices") | ✅ 2026-11-30: two Kasa switches |
+| HA4 | **The first devices**: integrations, areas named as you say them; the rest join as they're set up ("Devices") | ✅ 2026-11-30: the washroom plug (Kasa) and the bedroom light's SwitchBot |
 | HA5 | **The agent's access** (H7): the `agent` user and its token in OpenBao | ✅ 2026-11-30. Delivering it to tools-service (its manifest, the OpenTofu read policy) is the first step of CP5's Home Assistant part ([tools.md](agent-service/tools.md)) |
 | HA6 | ~~Hey Pi's home controls~~ | moved: with CP5's Home Assistant part ([tracker.md](agent-service/tracker.md)) |
 
