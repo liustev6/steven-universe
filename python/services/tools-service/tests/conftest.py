@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import time
 import uuid
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
@@ -18,22 +19,24 @@ from service_auth.verifier import JWKSCache, TokenVerifier
 
 from app.api import create_api
 from app.home import tools as home_tools
-from app.home.devices import Device
-from app.home.hass import HomeAssistant
+from app.home.devices import HomeDevices
+from app.home.hass import REFUSED, HomeAssistant
 from app.mcp_server import create_mcp
 from app.pi import tools as pi_tools
-from app.registry import Registry
+from app.registry import Registry, ToolError
 from app.weather import tools as weather_tools
 from app.weather.openmeteo import OpenMeteo
 
 ISSUER = "https://auth.test"
 MCP_URL = "http://testserver/mcp"
 HA_TOKEN = "ha-test-token-0123456789"
-DEVICES = [
-    Device(id="bedroom_light", entity="switch.bedroom_light", name="bedroom light", area="bedroom", kind="switch"),
-    Device(id="kitchen_light", entity="light.kitchen", name="kitchen light", area="kitchen", kind="switch"),
-    Device(id="gone", entity="switch.removed_from_ha", name="old plug", area="hall", kind="switch"),
-]
+
+
+def entity(reg_id: str, entity_id: str, device_id: str | None = None, **extra) -> dict:
+    """An entity registry entry, as config/entity_registry/list gives it (the fields the tools read)."""
+    return {"id": reg_id, "entity_id": entity_id, "device_id": device_id, "area_id": None, "entity_category": None,
+            "hidden_by": None, "disabled_by": None, "labels": [], "name": None, "original_name": None,
+            "platform": "test", **extra}
 
 
 class FakeIssuer:
@@ -99,12 +102,42 @@ class FakeOpenMeteo:
 
 
 class FakeHomeAssistant:
-    """HA's REST API: two switches (one off, one unreachable), the token checked; records each request."""
+    """HA as tools-service sees it: REST (/api/, /api/states) and the registry commands (WebSocket), the
+    token checked. Three exposed devices and one of each kind of entity the rules leave out."""
 
     def __init__(self):
-        self.states = {"switch.bedroom_light": "on", "light.kitchen": "unavailable"}
+        self.entities = [
+            entity("reg-light", "switch.bedroom_bed_room_light_switch", "dev-bot"),       # the SwitchBot
+            entity("reg-plug", "switch.bedroom_washroom_plug", "dev-plug"),
+            entity("reg-led", "switch.bedroom_washroom_plug_led", "dev-plug", entity_category="config"),
+            entity("reg-kitchen", "light.kitchen", "dev-k", area_id="kitchen"),          # its own area
+            entity("reg-hidden", "switch.hidden", hidden_by="user"),
+            entity("reg-disabled", "switch.disabled", disabled_by="integration"),
+            entity("reg-opted-out", "switch.server_power", labels=["no_agent"]),
+            entity("reg-temp", "sensor.bedroom_temperature", "dev-bot"),
+            entity("reg-garage", "cover.garage_door"),                                   # sensitive: never derived
+        ]
+        self.devices = [{"id": "dev-bot", "area_id": "bedroom"}, {"id": "dev-plug", "area_id": "bedroom"},
+                        {"id": "dev-k", "area_id": "living_room"}]
+        self.areas = [{"area_id": "bedroom", "name": "Bedroom"}, {"area_id": "kitchen", "name": "Kitchen"},
+                      {"area_id": "living_room", "name": "Living Room"}]
+        self.aliases = {"switch.bedroom_bed_room_light_switch": ["bedroom light", None]}
+        self.states = {
+            "switch.bedroom_bed_room_light_switch": ("on", "Bed Room Light Switch"),
+            "switch.bedroom_washroom_plug": ("off", "Washroom Plug"),
+            "switch.bedroom_washroom_plug_led": ("on", "Washroom Plug LED"),
+            "light.kitchen": ("unavailable", "Kitchen Light"),
+            "sensor.bedroom_temperature": ("21.5", "Bedroom Temperature"),
+            "cover.garage_door": ("closed", "Garage Door"),
+        }
         self.requests: list[httpx.Request] = []
+        self.commands: list[dict] = []
         self.down = False
+
+    def rename(self, old: str, new: str, name: str) -> None:
+        """As HA's UI does: the entity id and the name change; the registry id stays."""
+        next(e for e in self.entities if e["entity_id"] == old)["entity_id"] = new
+        self.states[new] = (self.states.pop(old)[0], name)
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
@@ -114,10 +147,49 @@ class FakeHomeAssistant:
             return httpx.Response(401, text="401: Unauthorized")
         if request.url.path == "/api/":
             return httpx.Response(200, json={"message": "API running."})
-        entity = request.url.path.removeprefix("/api/states/")
-        if entity not in self.states:
-            return httpx.Response(404, json={"message": "Entity not found."})
-        return httpx.Response(200, json={"entity_id": entity, "state": self.states[entity], "attributes": {}})
+        if request.url.path == "/api/states":
+            return httpx.Response(200, json=[{"entity_id": e, "state": st, "attributes": {"friendly_name": name}}
+                                             for e, (st, name) in self.states.items()])
+        return httpx.Response(404, json={"message": "Not found"})
+
+    def command(self, type_: str, **fields):
+        self.commands.append({"type": type_, **fields})
+        if type_ == "config/entity_registry/list":
+            return [dict(e) for e in self.entities]
+        if type_ == "config/device_registry/list":
+            return self.devices
+        if type_ == "config/area_registry/list":
+            return self.areas
+        if type_ == "config/entity_registry/get_entries":
+            return {i: {"entity_id": i, "aliases": self.aliases.get(i, [])} for i in fields["entity_ids"]}
+        raise AssertionError(type_)
+
+    def connect(self, hass: HomeAssistant):
+        """hass.websocket() without a socket (the real protocol: test_hass_websocket.py)."""
+        fake = self
+
+        class Commands:
+            async def command(self, type_: str, **fields):
+                return fake.command(type_, **fields)
+
+        @asynccontextmanager
+        async def websocket():
+            token = hass._token()
+            if fake.down:
+                raise ToolError("Home Assistant is unreachable (ConnectionRefusedError)")
+            if token != HA_TOKEN:
+                raise ToolError(REFUSED, 500)
+            yield Commands()
+
+        hass.websocket = websocket
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
 
 
 @pytest.fixture
@@ -151,15 +223,22 @@ def token_file(tmp_path) -> Path:
 @pytest.fixture
 def hass(home, token_file) -> HomeAssistant:
     http = httpx.AsyncClient(base_url="http://ha.test", transport=httpx.MockTransport(home.handler))
-    return HomeAssistant(http, token_file)
+    h = HomeAssistant(http, token_file)
+    home.connect(h)
+    return h
 
 
 @pytest.fixture
-def registry(weather, hass) -> Registry:
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+def registry(weather, hass, clock) -> Registry:
     r = Registry()
     weather_tools.register(r, weather)
     pi_tools.register(r)
-    home_tools.register(r, hass, DEVICES)
+    home_tools.register(r, hass, HomeDevices(hass, refresh=60, min_refresh=10, clock=clock))
     return r
 
 

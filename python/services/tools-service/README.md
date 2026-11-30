@@ -18,16 +18,17 @@ and audited. No details in a token means no tools.
 | the weather now (Open-Meteo) | `weather/current` | `weather_current` |
 | the daily forecast, 1–7 days | `weather/forecast` | `weather_forecast` |
 | end Hey Pi's voice conversation (pi-server carries it out) | `pi/end_conversation` | `pi_end_conversation` |
-| the home's devices (`home.yaml`) with their live state, from Home Assistant | `home/devices` | `home_devices` |
+| the home's devices with their live state, from Home Assistant | `home/devices` | `home_devices` |
 
 **Code:** `app/registry.py` (each tool once, and the one call path: check, arguments, run, audit),
 `app/access.py` (the decision), `app/api.py` and `app/mcp_server.py` (the two interfaces),
 `app/<namespace>/`: one folder per tool namespace, its `tools.py` registering them (`app/weather/`: Open-Meteo in the dashboard's format; `app/pi/`: Hey Pi's own; `app/home/`: Home Assistant's
-client and `home.yaml`), `app/main.py` (both listeners).
+client and the devices derived from it), `app/main.py` (both listeners).
 
-**Home Assistant** (TL16–TL22): what the tools expose is `infra/services/tools-service/home.yaml` (each
-device's id, entity, name, area, kind), installed as `/etc/tools-service/home.yaml`; a bad file stops the
-service. The `agent` user's token comes from OpenBao (`kv/services/tools-service/home_assistant_token`) to
+**Home Assistant** (TL16–TL22): the devices are derived from HA's registries (WebSocket API), not listed
+here: every main `switch` and `light` entity, not hidden, not disabled, without the label `no_agent`
+(`app/home/devices.py`); ids are HA's entity registry ids, names, areas and aliases HA's, re-read at most
+every minute. States come from its REST API. The `agent` user's token comes from OpenBao (`kv/services/tools-service/home_assistant_token`) to
 `/etc/tools-service/credentials/home_assistant_token` (mounted at `/run/secrets`), read at each request,
 so a rotated token applies from the deploy that writes it. HA down: the home tools answer 502, health
 says `reached: false`; the token refused: 500, `token_accepted: false`.

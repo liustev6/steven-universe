@@ -1,16 +1,14 @@
-"""The home tools, under home/ (tools.md TL16–TL20): our own, over Home Assistant's REST API.
+"""The home tools, under home/ (tools.md TL16–TL20): our own, over Home Assistant's API.
 
-    home/devices        read: every exposed device (home.yaml) with its live state      GET /v1/home/devices
+    home/devices        read: every exposed device with its live state                   GET /v1/home/devices
     home/switch_set     reversible: a switch on or off (5.8)                             PATCH /v1/home/devices/{id}
 """
 
 from __future__ import annotations
 
-import asyncio
-
 from pydantic import BaseModel, ConfigDict
 
-from app.home.devices import Device
+from app.home.devices import Device, HomeDevices
 from app.home.hass import HomeAssistant
 from app.registry import Registry, Tool
 
@@ -25,19 +23,26 @@ class Devices(BaseModel):
 
 def switch_state(state: dict | None) -> dict:
     """A switch's state as the tools give it: on or off, and whether HA can reach it right now."""
-    if state is None:                                   # in home.yaml but not (or no longer) in HA
-        return {"on": None, "available": False}
-    value = state.get("state")
+    value = (state or {}).get("state", "unavailable")      # no state: HA lists it but hasn't loaded it
     return {"on": value == "on" if value not in _NO_STATE else None, "available": value not in _NO_STATE}
 
 
-def register(registry: Registry, hass: HomeAssistant, devices: list[Device]) -> None:
+def register(registry: Registry, hass: HomeAssistant, home: HomeDevices) -> None:
+    def describe(d: Device, state: dict | None) -> dict:
+        tool = KIND_TOOLS[d.kind]
+        out = {"id": d.id, "name": (state or {}).get("attributes", {}).get("friendly_name") or d.name,
+               "area": d.area, "kind": d.kind, "state": switch_state(state),
+               "tool": tool if registry.get(tool) else None}
+        if d.aliases:
+            out["aliases"] = list(d.aliases)
+        return out
+
     async def list_devices(args: Devices) -> dict:
-        states = await asyncio.gather(*(hass.state(d.entity) for d in devices))
-        return {"devices": [
-            {"id": d.id, "name": d.name, "area": d.area, "kind": d.kind, "state": switch_state(s),
-             "tool": KIND_TOOLS[d.kind] if registry.get(KIND_TOOLS[d.kind]) else None}
-            for d, s in zip(devices, states)]}
+        devices = await home.get()
+        states = await hass.states()
+        if any(d.entity not in states for d in devices):    # renamed (a new entity id) or removed in HA
+            devices = await home.get(stale=True)
+        return {"devices": [describe(d, states.get(d.entity)) for d in devices]}
 
     registry.add(Tool(
         location="home/devices", title="Home devices", arguments=Devices, run=list_devices,

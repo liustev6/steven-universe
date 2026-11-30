@@ -22,7 +22,7 @@ from service_auth.fastapi_auth import ServiceAuth
 from app.api import create_api
 from app.config import Settings
 from app.home import tools as home_tools
-from app.home.devices import load_devices
+from app.home.devices import HomeDevices
 from app.home.hass import HomeAssistant
 from app.mcp_server import AUDIENCE, create_mcp
 from app.pi import tools as pi_tools
@@ -39,7 +39,7 @@ def build_registry(settings: Settings, http: httpx.AsyncClient, hass: HomeAssist
         http, geocoding_url=settings.GEOCODING_URL, forecast_url=settings.FORECAST_URL,
         place_ttl=settings.PLACE_CACHE_SECONDS, weather_ttl=settings.WEATHER_CACHE_SECONDS))
     pi_tools.register(registry)
-    home_tools.register(registry, hass, load_devices(settings.HOME_DEVICES_FILE))
+    home_tools.register(registry, hass, HomeDevices(hass, refresh=settings.HOME_REFRESH_SECONDS))
     return registry
 
 
@@ -63,7 +63,7 @@ async def serve(settings: Settings) -> None:
                              headers={"User-Agent": "steven-universe-tools-service"})
     hass_http = httpx.AsyncClient(base_url=settings.HOME_URL, timeout=settings.HOME_TIMEOUT_SECONDS,
                                   headers={"User-Agent": "steven-universe-tools-service"})
-    hass = HomeAssistant(hass_http, settings.HOME_TOKEN_FILE)
+    hass = HomeAssistant(hass_http, settings.HOME_TOKEN_FILE, timeout=settings.HOME_TIMEOUT_SECONDS)
     registry = build_registry(settings, http, hass)
     auth = ServiceAuth.from_env(AUDIENCE)                       # SERVICE_AUTH_ISSUER
     mcp_server, mcp_app = create_mcp(

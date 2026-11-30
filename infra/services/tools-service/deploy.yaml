@@ -10,8 +10,6 @@ code: python/services/tools-service
 libs: [service-auth]                   # in the image (its Dockerfile copies it; CI checks)
 compose: python/services/tools-service/compose.yaml
 config: infra/services/tools-service/config.env        # -> /etc/tools-service/config.env
-files:                                                 # -> /etc/tools-service/<name>
-  - infra/services/tools-service/home.yaml             # the devices the home tools expose (tools.md TL18)
 url: https://tools.lan.liustev6.ca
 health: https://tools.lan.liustev6.ca/health
 smoke_test:
