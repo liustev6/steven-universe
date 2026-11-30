@@ -51,7 +51,7 @@ CP4 stopped after barge-in, because its next steps need tools: ending a conversa
    protocol B in shared-schemas) ✅ 2026-11-27: **CP4 ✅ 2026-11-27.**
 4. **CP6** ✅ 2026-11-28: files: sessions read your files and save results (`sfsync`).
 5. **CP5's later part (next, 2026-11-30: the devices are in):** Home Assistant's tools and confirmations
-   (G12), steps 5.7–5.10 ([tools.md](tools.md), TL16–TL22): CP5 ✅.
+   (G12), steps 5.7–5.10 ([tools.md](tools.md), TL16–TL22): CP5 ✅. 5.7 ✅ 2026-11-30; 5.8 next.
 6. **CP8:** knowledge (Steven AI): search over your documents; stevenai-service retired. **CP7**
    (summaries and memory) after.
 
@@ -63,8 +63,9 @@ on CT 109 through the pipeline (5.2), the gateway's `/mcp` (5.3), Codex on it wi
 instructions and the time per turn (5.4), the safety checks with the sandbox assumed compromised
 (5.5), `pi/end_conversation` ending the voice session (5.6, by voice on the Pi). Decisions TL1–TL15,
 how it works, what was measured and found, and each step's commits: [tools.md](tools.md). **Left for
-CP5 (next):** Home Assistant's tools and confirmations (G12): 5.7 read, 5.8 switches acting, 5.9 Hey Pi's
-home controls, 5.10 confirmations with the first sensitive tool (tools.md, TL16–TL22).
+CP5 (next):** Home Assistant's tools and confirmations (G12): 5.7 read (✅ 2026-11-30: `home/devices`, the
+devices derived from HA), 5.8 switches acting, 5.9 Hey Pi's home controls, 5.10 confirmations with the first
+sensitive tool (tools.md, TL16–TL22).
 
 ## Ongoing: S, the lab's status
 **One public page for the whole lab:** `GET https://api.liustev6.ca/v1/status`, no token. api-service

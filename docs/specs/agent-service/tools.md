@@ -2,7 +2,7 @@
 
 **Status: live** (2026-11-26): CP5's core, 5.1–5.6, built and checked live ([tracker.md](tracker.md)).
 **Next:** Home Assistant's tools and confirmations (G12), which close CP5: planned
-2026-11-30 (TL16–TL22, steps 5.7–5.10 below). Part of
+2026-11-30 (TL16–TL22, steps 5.7–5.10 below); 5.7 (`home/devices`) live 2026-11-30, 5.8 next. Part of
 [agent-service](README.md). Related: [control-plane.md](control-plane.md) (the gateway, profiles),
 [agent-runtime.md](agent-runtime.md) (Codex in the sandbox), [auth-service.md](../auth-service.md)
 (grants, token exchange), [voice-path.md](../voice-path.md) (Hey Pi), tools-service's
@@ -175,7 +175,7 @@ classes); its `agent` user's token is in OpenBao at `kv/services/tools-service/h
 
 | Step | What | Done when |
 |---|---|---|
-| 5.7 | **Home Assistant, read.** The token delivered (`deploy.yaml`'s `secrets`, the OpenTofu read policy, TL22); the HA client (REST, and WebSocket for the registries); the devices derived from HA (TL18); `home/devices` and `GET /v1/home/devices` (TL19, TL20); tools-service's health shows HA | `GET /v1/home/devices` lists the switches with their live state; a device renamed in HA keeps its id; health shows HA reached with the token; the token in no log, repo or sandbox. **Built 2026-11-30** (`app/home/`, tested against a fake HA and a local server speaking HA's WebSocket protocol; the smoke test checks both on every deploy): waiting for its deploy |
+| 5.7 | **Home Assistant, read.** The token delivered (`deploy.yaml`'s `secrets`, the OpenTofu read policy, TL22); the HA client (REST, and WebSocket for the registries); the devices derived from HA (TL18); `home/devices` and `GET /v1/home/devices` (TL19, TL20); tools-service's health shows HA | `GET /v1/home/devices` lists the switches with their live state; a device renamed in HA keeps its id; health shows HA reached with the token; the token in no log, repo or sandbox. **Built 2026-11-30** (`app/home/`, tested against a fake HA and a local server speaking HA's WebSocket protocol; the smoke test checks both on every deploy). ✅ **Live 2026-11-30** (`fa06241`, PR #7): checked as the `agent` user against HA (the registries readable without an administrator), then by the deploy's smoke test (HA takes the token; the two switches with their live state, on the API and MCP); the token in none of tools-service's logs |
 | 5.8 | **Switches, acting.** `home/switch_set` and `PATCH /v1/home/devices/{id}` (TL17, TL20); device-level locations in `tool_access` (TL21) and pi-server's grant to `home/`; the safety checks again (an ungranted device refused at tools-service, a device outside the enum unknown) | By voice on the Pi, "turn off the kitchen light" turns it off with one tool call; "is it on?" answers from `home/devices` |
 | 5.9 | **Hey Pi's home controls** (from [home-assistant.md](../home-assistant.md) HA6): pi-server relays the panel's `GET` and `PATCH` (its own token, the same grant); the panel shows the switches by area and toggles them; their state kept fresh (polled at first; HA's WebSocket API if that lags) | A toggle on the panel changes the light; a change in HA shows on the panel |
 | 5.10 | **Confirmations** (G12, TL9) with the first sensitive tool (the garage through a local controller, or another sensitive device): the gateway pauses the turn with protocol B's `confirmation.requested`, Hey Pi asks out loud, yes or no answers it; no answer or "no" means not done | "Open the garage" asks first; "no" leaves it shut; an injected instruction can't confirm. **CP5 ✅** |
