@@ -45,8 +45,7 @@ function Key({ children }: { children: string }) {
 
 /**
  * "WASD to move", beside the mouse hint, until the visitor first walks (WASD or an arrow key);
- * then it fades out and stays gone, on later visits too. The keys are drawn as a keyboard's
- * cluster: W over A S D.
+ * then it fades out and stays gone, on later visits too. The keys are drawn as keycaps in a row.
  */
 export function MoveHint() {
   // On the server (and the first render), as if already walked: nothing flashes before hydration.
@@ -54,17 +53,15 @@ export function MoveHint() {
   return (
     <p
       aria-hidden={hasWalked}
-      className={`pointer-events-none flex items-center gap-2 rounded-lg bg-black/45 px-3 py-1.5 text-xs text-white/85 backdrop-blur transition-opacity duration-500 ${
+      className={`pointer-events-none flex items-center gap-2 rounded-lg bg-black/45 px-3 py-2 text-xs text-white/85 backdrop-blur transition-opacity duration-500 ${
         hasWalked ? "opacity-0" : "opacity-100"
       }`}
     >
-      <span className="flex flex-col items-center gap-0.5" aria-label="W A S D">
+      <span className="flex gap-0.5" aria-label="W A S D">
         <Key>W</Key>
-        <span className="flex gap-0.5">
-          <Key>A</Key>
-          <Key>S</Key>
-          <Key>D</Key>
-        </span>
+        <Key>A</Key>
+        <Key>S</Key>
+        <Key>D</Key>
       </span>
       to move
     </p>
