@@ -27,7 +27,7 @@ from service_auth import AuthError, Principal
 from service_auth.verifier import TokenVerifier
 
 from app.access import SCOPE
-from app.registry import Denied, Registry, Tool, ToolError, call
+from app.registry import Denied, Listing, Registry, Tool, ToolError, call, listing
 
 AUDIENCE = "tools-service"
 INSTRUCTIONS = "Tools for the home's agents. Each caller sees only the tools its token grants."
@@ -55,10 +55,9 @@ def _principal() -> Principal:
     return token.claims["principal"]
 
 
-def _mcp_tool(tool: Tool) -> types.Tool:
+def _mcp_tool(tool: Tool, listed: Listing) -> types.Tool:
     return types.Tool(
-        name=tool.mcp_name, title=tool.title, description=tool.description,
-        input_schema=tool.arguments.model_json_schema(),
+        name=tool.mcp_name, title=tool.title, description=listed.description, input_schema=listed.input_schema,
         annotations=types.ToolAnnotations(title=tool.title, read_only_hint=tool.read_only,
                                           destructive_hint=tool.destructive, open_world_hint=False),
     )
@@ -74,7 +73,9 @@ def create_mcp(registry: Registry, verifier: TokenVerifier, *, issuer: str, reso
     """The MCP server and its ASGI app. The caller runs `server.session_manager.run()` around serving."""
 
     async def list_tools(ctx: ServerRequestContext, params: types.PaginatedRequestParams | None) -> types.ListToolsResult:
-        return types.ListToolsResult(tools=[_mcp_tool(t) for t in registry.visible_to(_principal())])
+        principal = _principal()
+        return types.ListToolsResult(tools=[_mcp_tool(t, await listing(t, principal))
+                                            for t in registry.visible_to(principal)])
 
     async def call_tool(ctx: ServerRequestContext, params: types.CallToolRequestParams) -> types.CallToolResult:
         tool = registry.by_mcp_name(params.name)

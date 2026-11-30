@@ -5,7 +5,7 @@ The agents' tools, on CT 109 (`tools.lan.liustev6.ca`). One tool registry, two i
 
 | Port | Interface | For |
 |---|---|---|
-| 443 | REST API: `GET /v1/tools`, `GET /v1/weather/current?place=…`, `GET /v1/weather/forecast?place=…&days=…`, `GET /v1/home/devices`; `GET /health` (no token: up, and Home Assistant reached with the token) | apps: Hey Pi's dashboard (pi-server), the phone (through api-service) |
+| 443 | REST API: `GET /v1/tools`, `GET /v1/weather/current?place=…`, `GET /v1/weather/forecast?place=…&days=…`, `GET /v1/home/devices`, `PATCH /v1/home/devices/{id}` (`{"on": true}`); `GET /health` (no token: up, and Home Assistant reached with the token) | apps: Hey Pi's dashboard (pi-server), the phone (through api-service) |
 | 8443 | MCP, Streamable HTTP, at `/mcp` | agents: agent-service's gateway; MCP clients such as Claude Code |
 
 Every request carries an auth-service token for `tools-service` with `tools:call`. What a caller may
@@ -19,6 +19,7 @@ and audited. No details in a token means no tools.
 | the daily forecast, 1–7 days | `weather/forecast` | `weather_forecast` |
 | end Hey Pi's voice conversation (pi-server carries it out) | `pi/end_conversation` | `pi_end_conversation` |
 | the home's devices with their live state, from Home Assistant | `home/devices` | `home_devices` |
+| a switch or light on or off, by name (its choices: HA's switches when the tools are listed) | `home/switch_set` | `home_switch_set` |
 
 **Code:** `app/registry.py` (each tool once, and the one call path: check, arguments, run, audit),
 `app/access.py` (the decision), `app/api.py` and `app/mcp_server.py` (the two interfaces),

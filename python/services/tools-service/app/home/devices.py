@@ -89,6 +89,10 @@ class HomeDevices:
         self._read_at: float | None = None
         self._lock = asyncio.Lock()
 
+    def last(self) -> list[Device]:
+        """The last list read, however old (empty before the first): for when HA can't be asked now."""
+        return self._devices
+
     async def get(self, *, stale: bool = False) -> list[Device]:
         """The devices; `stale`: the caller found the list out of date, re-read it if allowed."""
         async with self._lock:
@@ -98,3 +102,25 @@ class HomeDevices:
                 self._devices = derive(reg, await self.hass.states())
                 self._read_at = self.clock()
             return self._devices
+
+
+def labels(devices: list[Device]) -> dict[str, Device]:
+    """Each device by the name the model uses for it: HA's name, with the area added when two share a name
+    ("Lamp (Bedroom)", "Lamp (Kitchen)"). Insertion order follows `devices`."""
+    counts: dict[str, int] = {}
+    for d in devices:
+        counts[d.name.casefold()] = counts.get(d.name.casefold(), 0) + 1
+    return {(f"{d.name} ({d.area or 'no area'})" if counts[d.name.casefold()] > 1 else d.name): d for d in devices}
+
+
+def resolve(devices: list[Device], ref: str) -> list[Device]:
+    """The devices `ref` names, ignoring case and spaces at the ends: its id, its label, its name or an
+    alias. More than one: ambiguous (two "Lamp"s); none: unknown."""
+    key = ref.strip().casefold()
+    for match in (lambda lab, d: d.id.casefold() == key,
+                  lambda lab, d: lab.casefold() == key,
+                  lambda lab, d: d.name.casefold() == key or key in (a.casefold() for a in d.aliases)):
+        found = [d for lab, d in labels(devices).items() if match(lab, d)]
+        if found:
+            return found
+    return []

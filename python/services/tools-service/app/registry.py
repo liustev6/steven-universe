@@ -17,6 +17,7 @@ from service_auth import Principal
 from app.access import may_call
 
 audit = logging.getLogger("tools_service.audit")
+logger = logging.getLogger(__name__)
 LOCATION_RE = re.compile(r"^[a-z][a-z0-9_]*/[a-z][a-z0-9_]*$")
 
 
@@ -35,6 +36,13 @@ class Denied(Exception):
 
 
 @dataclass(frozen=True)
+class Listing:
+    """A tool's definition as a caller sees it when the tools are listed: its description and arguments."""
+    description: str
+    input_schema: dict
+
+
+@dataclass(frozen=True)
 class Tool:
     location: str                                        # "weather/forecast": in grants and profiles
     title: str
@@ -44,6 +52,11 @@ class Tool:
     read_only: bool = True
     destructive: bool = False
     api_path: str | None = None                          # its REST route, when it has one
+    api_method: str = "GET"                              # GET: arguments from the query; else the JSON body
+                                                         # and the path's parameters
+    # Its definition made when the tools are listed, for a tool whose choices live elsewhere (the home's
+    # devices, from Home Assistant: tools.md TL19); the caller is given for what it may see. None: static.
+    listing: Callable[[Principal], Awaitable[Listing]] | None = None
 
     @property
     def mcp_name(self) -> str:
@@ -76,6 +89,17 @@ class Registry:
 
     def visible_to(self, principal: Principal) -> list[Tool]:
         return [t for t in self._tools.values() if may_call(principal, t.location)]
+
+
+async def listing(tool: Tool, principal: Principal) -> Listing:
+    """The tool's definition for this caller now. A listing hook that fails gives the static definition:
+    listing the tools never fails for one tool's sake."""
+    if tool.listing is not None:
+        try:
+            return await tool.listing(principal)
+        except Exception:
+            logger.exception("listing %s failed: its static definition instead", tool.location)
+    return Listing(tool.description, tool.arguments.model_json_schema())
 
 
 def _audit(interface: str, tool: str, principal: Principal, outcome: str, started: float, **extra) -> None:

@@ -2,6 +2,8 @@
 
     REST       GET  /api/                         is it up, and does it take the token (health)
                GET  /api/states                   every entity's state and name
+               GET  /api/states/<entity>          one entity's state
+               POST /api/services/<domain>/turn_on|turn_off   an action (5.8): the states it changed
     WebSocket  /api/websocket                     the registries: which entities exist, their fixed ids,
                                                   areas, categories, labels, aliases (TL18). REST has none
                                                   of these, and HA's template API needs an administrator
@@ -13,7 +15,8 @@ The token is a file (`/run/secrets/home_assistant_token`, delivered from OpenBao
 each request: a rotated token (home-assistant.md "Operating it") applies from the deploy that writes it,
 which doesn't restart the container for a changed secret. It goes only to Home Assistant (the
 Authorization header, the WebSocket's auth message): never logged, never in an error or a result.
-Every exchange is bounded by the timeout (3 s), so a slow or down HA never holds a voice turn.
+Every read is bounded by the timeout (3 s), so a slow or down HA never holds a voice turn. An action has
+its own (8 s): HA answers it once the device has (a Bluetooth press, its retries included).
 """
 
 from __future__ import annotations
@@ -78,9 +81,10 @@ class Commands:
 
 
 class HomeAssistant:
-    def __init__(self, http: httpx.AsyncClient, token_file: Path, *, timeout: float = 3.0):
+    def __init__(self, http: httpx.AsyncClient, token_file: Path, *, timeout: float = 3.0,
+                 action_timeout: float = 8.0):
         self.http = http                                   # base_url = Home Assistant, the same timeout
-        self.token_file, self.timeout = token_file, timeout
+        self.token_file, self.timeout, self.action_timeout = token_file, timeout, action_timeout
         self.ws_url = str(http.base_url.copy_with(scheme={"https": "wss"}.get(http.base_url.scheme, "ws"),
                                                   path="/api/websocket"))
 
@@ -93,15 +97,41 @@ class HomeAssistant:
             raise ToolError("Home Assistant isn't set up for tools-service (no token)", 503)
         return token
 
-    async def _get(self, path: str) -> httpx.Response:
+    async def _request(self, method: str, path: str, **kwargs) -> httpx.Response:
         token = self._token()
         try:
-            r = await self.http.get(path, headers={"Authorization": f"Bearer {token}"})
+            r = await self.http.request(method, path, headers={"Authorization": f"Bearer {token}"}, **kwargs)
+        except httpx.TimeoutException as e:
+            if method == "POST":
+                raise ToolError("Home Assistant didn't confirm the action in time: it may still happen", 504) from None
+            raise ToolError(f"Home Assistant is unreachable ({type(e).__name__})") from None
         except httpx.HTTPError as e:
             raise ToolError(f"Home Assistant is unreachable ({type(e).__name__})") from None
         if r.status_code in (401, 403):
             raise ToolError(REFUSED, 500)
         return r
+
+    async def _get(self, path: str) -> httpx.Response:
+        return await self._request("GET", path)
+
+    async def state(self, entity: str) -> dict | None:
+        """One entity's state object, or None if HA has no such entity."""
+        r = await self._get(f"/api/states/{entity}")
+        if r.status_code == 404:
+            return None
+        if r.status_code != 200:
+            raise ToolError(f"Home Assistant answered {r.status_code}")
+        return r.json()
+
+    async def turn(self, entity: str, on: bool) -> list[dict]:
+        """`<domain>.turn_on` or `turn_off` on one entity; HA answers once done, with the states it changed
+        (none when the entity already was so)."""
+        domain = entity.split(".", 1)[0]
+        r = await self._request("POST", f"/api/services/{domain}/{'turn_on' if on else 'turn_off'}",
+                                json={"entity_id": entity}, timeout=self.action_timeout)
+        if r.status_code != 200:
+            raise ToolError(f"Home Assistant refused the action ({r.status_code})")
+        return r.json()
 
     async def states(self) -> dict[str, dict]:
         """Every entity's state object (`state`, `attributes.friendly_name`, ...), by entity id."""
