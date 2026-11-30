@@ -42,8 +42,9 @@ Wi-Fi devices (Kasa switches) ◀── the LAN ──▶ VM 201
 | Chamberlain (likely myQ, the garage) | Wi-Fi | 192.168.50.10 (`64:52:99:15:F3:F0`) | no | sensitive | myQ blocks Home Assistant (2023); a local controller (ratgdo) would bring it in, and with it the first tool needing a confirmation |
 
 Each device's area is named as you say it ("kitchen", "bedroom"): that's what the agent's tools use.
-Every new device: a DHCP reservation for Wi-Fi ones, a row here, its class, and (to reach the tools) a
-line in `infra/services/tools-service/home.yaml` ([tools.md](agent-service/tools.md) TL18).
+Every new device: a DHCP reservation for Wi-Fi ones, a row here, its class. A switch or light reaches the
+agent's tools by itself, within a minute ([tools.md](agent-service/tools.md) TL18); to keep one away from
+them, hide it in HA or give it the label `no_agent`.
 
 ## Decisions
 | ID | Decision | Why |

@@ -2,7 +2,7 @@
 # Deployed by infra/deployment/deploy.sh tools-service, then the pipeline.
 #
 # Host layout (owner 10001, mode 700 directories, 600 files):
-#   /etc/tools-service/config.env, home.yaml                  from infra/services/tools-service/, by every deploy
+#   /etc/tools-service/config.env                             from infra/services/tools-service/, by every deploy
 #   /etc/tools-service/credentials/home_assistant_token       from OpenBao, by every deploy (tools.md TL22)
 #   /etc/tools-service/tls/cert.pem, key.pem                   tools.lan.liustev6.ca (both listeners)
 name: tools-service
@@ -16,9 +16,6 @@ services:
       args:
         REVISION: ${REVISION:-unknown}
     restart: unless-stopped
-    labels:
-      # home.yaml's hash (deploy-target.sh): a change to it recreates the container
-      dev.steven-universe.config-files: ${CONFIG_FILES_SHA:-none}
     read_only: true
     user: "10001:10001"
     cap_drop: [ALL]
@@ -30,7 +27,6 @@ services:
     stop_grace_period: 15s
     env_file: /etc/tools-service/config.env
     volumes:
-      - /etc/tools-service/home.yaml:/etc/tools-service/home.yaml:ro
       - /etc/tools-service/tls:/etc/tools-service/tls:ro
       - /etc/tools-service/credentials:/run/secrets:ro     # home_assistant_token
     logging:
