@@ -163,7 +163,10 @@ Built and checked live on 2026-11-26:
 
 **Later (closes CP5):** Home Assistant's tools (`home/`, each with its class; grants to exact tools
 for anything that acts) and confirmations (G12): "turn off the kitchen lights" works, "unlock the door"
-asks you first on Hey Pi.
+asks you first on Hey Pi. **Ready to start** (2026-11-30): Home Assistant is live
+([home-assistant.md](../home-assistant.md): VM 201, `http://ha.lan.liustev6.ca`, its devices and their
+classes); its `agent` user's token is in OpenBao at `kv/services/tools-service/home_assistant_token`. The
+first step: deliver it to tools-service (its manifest's `secrets`, the OpenTofu read policy).
 
 ## Open questions
 - **A turn longer than its token** (10 minutes, `exp` ≤ the caller's token's): tools stop working

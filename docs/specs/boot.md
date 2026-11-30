@@ -33,6 +33,8 @@ power on ─▶ pve01 (Proxmox VE 9, 192.168.50.101)
            ... wait 10 s
  order 4   VM 200 sandbox-worker    Docker (+ gVisor) → sandbox-runner       ready
            ... wait 30 s (a VM boots its own kernel)
+ order 5   VM 201 homeassistant     Home Assistant OS (the Bluetooth passed in) ready ~1–2 min later
+           ... wait 30 s
  no order  CT 100 cloudflared       systemd cloudflared (Cloudflare tunnel)  ready
 ```
 Guests without an order start after all ordered ones. Shutdown runs in reverse order. Numbering:
@@ -51,6 +53,7 @@ containers from 100, VMs from 200.
 | 108 | speech-service | `onboot=1` | 2, `up=10` | Docker enabled; the GPU through `dev0`–`dev3` ([lxc-gpu-passthrough-setup.md](../lxc-gpu-passthrough-setup.md)); speech-service: Docker starts it; healthy ~15 s later (both models loaded and warmed; [speech-service.md](speech-service.md)). Nothing else may hold the GPU: one copy of the models fills it | yes |
 | 109 | tools-service | `onboot=1` | 2, `up=10` | Docker enabled; tools-service, container `restart: unless-stopped` ([tools.md](agent-service/tools.md)) | yes |
 | **VM 200** | sandbox-worker | `onboot=1` | 4, `up=30` | Docker enabled, gVisor (`runsc`) registered; sandbox-runner, container `restart: unless-stopped` ([sandbox-worker-setup.md](../sandbox-worker-setup.md)) | yes |
+| **VM 201** | homeassistant | `onboot=1` | 5, `up=30` | Home Assistant OS (its Supervisor starts everything inside); USB `0489:e13a` (the Bluetooth) as `usb0`, so pve01's own `bluetooth` service stays disabled ([home-assistant.md](home-assistant.md)) | yes (the Supervisor) |
 
 **pve01's firewall** (`pve-firewall`, enabled since 2026-11-13) starts with the host; its policies are
 ACCEPT, so it filters only VM 200 (`infra/hosts/pve01/firewall/`). If VM 200 can't reach something it
@@ -72,6 +75,7 @@ Also enabled on CT 102–109: `certbot.timer` (certificate renewal) and `unatten
 | api-service (3) | the deployer (for `/deploy/*`) | after it; before cloudflared, which publishes it |
 | agent-service (3) | auth-service, OpenBao (its login, restored on a new disk), file-management (nightly backups); the runner only when a session starts (it retries) | after its dependencies, before the worker whose sandboxes reach only its gateway |
 | sandbox-worker (4) | agent-service's gateway (its sandboxes reach only that), when it exists | after the control plane; nothing depends on it at boot |
+| homeassistant (5) | nothing on the LAN (its devices: Wi-Fi and the passed-through Bluetooth) | a leaf: the agent's Home Assistant tools wait for it like any tool's service |
 | cloudflared (last) | api-service | the public entry comes up last |
 
 The order is a convenience, not a guarantee: the services also tolerate starting early.
@@ -132,6 +136,7 @@ curl -s https://deploy.lan.liustev6.ca/health                      # deployer: "
 curl -s https://api.liustev6.ca/health                             # api-service, through Cloudflare: "ok"
 curl -s -o /dev/null -w "%{http_code}\n" http://192.168.50.123:9000/   # RustFS: 403 = up (no credentials)
 curl -s https://sandbox-runner.lan.liustev6.ca/health                # sandbox-runner: warm pods
+curl -s -o /dev/null -w "%{http_code}\n" http://ha.lan.liustev6.ca/manifest.json   # Home Assistant: 200 (plain HTTP, home-assistant.md H4)
 curl -s https://agent.lan.liustev6.ca/health                       # agent-service: "healthy"
 ssh agent-host 'agent ask -p voice "say ok"'                       # a real turn, end to end
 ssh pve01 'pct list; qm list; pct exec 100 -- systemctl is-active cloudflared'
