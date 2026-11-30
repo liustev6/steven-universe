@@ -21,6 +21,13 @@ const MOVE_KEYS: Record<string, [forward: number, strafe: number]> = {
   ArrowLeft: [0, -1],
 };
 
+/** A key press that walks the player: WASD or an arrow, not typed into a field, no Cmd/Ctrl. */
+export function isMoveKey(e: KeyboardEvent) {
+  const typing =
+    e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+  return e.code in MOVE_KEYS && !typing && !e.metaKey && !e.ctrlKey;
+}
+
 /** The mouse is captured for looking around (after the first click on the canvas). */
 export const isPointerLocked = (canvas: HTMLElement) => document.pointerLockElement === canvas;
 
@@ -177,10 +184,8 @@ export function PlayerControls({
   // Movement keys.
   useEffect(() => {
     const keys = pressed.current;
-    const typing = (e: KeyboardEvent) =>
-      e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
     const down = (e: KeyboardEvent) => {
-      if (!(e.code in MOVE_KEYS) || typing(e) || e.metaKey || e.ctrlKey) return;
+      if (!isMoveKey(e)) return;
       keys.add(e.code);
       e.preventDefault(); // arrow keys would scroll the page
     };

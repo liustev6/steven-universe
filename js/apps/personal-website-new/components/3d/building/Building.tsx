@@ -18,6 +18,7 @@ import { Interactive } from "./common/interaction";
 import { NO_MOVE, type MoveInput } from "./common/joystick";
 import { Lift } from "./common/Lift";
 import type { LiftScreenState } from "./common/liftScreenPainter";
+import { MoveHint } from "./common/MoveHint";
 import { buildingConfig, type InteractionAction } from "./common/buildingConfig";
 import { PlayerControls, spawnPose, startPose, type PlayerHandle } from "./common/PlayerControls";
 import { RotatePrompt } from "./common/RotatePrompt";
@@ -363,13 +364,16 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
       </nav>
 
       {device === "mouse" && (
-        // How to switch mouse mode from the current one.
-        <p className="pointer-events-none absolute right-4 top-4 flex items-center rounded-lg bg-black/45 px-3 py-2 text-xs text-white/85 backdrop-blur">
-          <kbd className="mr-1.5 rounded border border-white/30 px-1.5 py-0.5 font-sans">
-            {mouseCaptured ? "Esc" : "Click"}
-          </kbd>
-          {mouseCaptured ? "to release the mouse" : "to look around"}
-        </p>
+        // How to walk (until the first step), then how to switch mouse mode from the current one.
+        <div className="pointer-events-none absolute right-4 top-4 flex items-stretch gap-2">
+          <MoveHint />
+          <p className="flex items-center rounded-lg bg-black/45 px-3 py-2 text-xs text-white/85 backdrop-blur">
+            <kbd className="mr-1.5 rounded border border-white/30 px-1.5 py-0.5 font-sans">
+              {mouseCaptured ? "Esc" : "Click"}
+            </kbd>
+            {mouseCaptured ? "to release the mouse" : "to look around"}
+          </p>
+        </div>
       )}
       {device === "touch" && !portrait && <TouchJoystick moveRef={moveRef} />}
       {device === "touch" && portrait && <RotatePrompt />}
