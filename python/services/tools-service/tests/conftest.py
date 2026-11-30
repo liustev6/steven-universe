@@ -3,6 +3,8 @@ policy issues them), a fake Open-Meteo, a fake Home Assistant, and tools-service
 
 from __future__ import annotations
 
+import asyncio
+import json
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -132,7 +134,10 @@ class FakeHomeAssistant:
         }
         self.requests: list[httpx.Request] = []
         self.commands: list[dict] = []
+        self.actions: list[tuple[str, str]] = []           # (service, entity_id), as HA received them
         self.down = False
+        self.slow = False                                   # actions time out
+        self.stall = 0.0                                    # seconds each registry read hangs (a slow HA)
 
     def rename(self, old: str, new: str, name: str) -> None:
         """As HA's UI does: the entity id and the name change; the registry id stays."""
@@ -148,9 +153,31 @@ class FakeHomeAssistant:
         if request.url.path == "/api/":
             return httpx.Response(200, json={"message": "API running."})
         if request.url.path == "/api/states":
-            return httpx.Response(200, json=[{"entity_id": e, "state": st, "attributes": {"friendly_name": name}}
-                                             for e, (st, name) in self.states.items()])
+            return httpx.Response(200, json=[self.state_object(e) for e in self.states])
+        if request.url.path.startswith("/api/states/"):
+            entity_id = request.url.path.removeprefix("/api/states/")
+            if entity_id not in self.states:
+                return httpx.Response(404, json={"message": "Entity not found."})
+            return httpx.Response(200, json=self.state_object(entity_id))
+        if request.method == "POST" and request.url.path.startswith("/api/services/"):
+            if self.slow:
+                raise httpx.ReadTimeout("timed out", request=request)
+            domain, service = request.url.path.removeprefix("/api/services/").split("/")
+            entity_id = json.loads(request.content)["entity_id"]
+            self.actions.append((f"{domain}.{service}", entity_id))
+            if entity_id.split(".")[0] != domain or service not in ("turn_on", "turn_off"):
+                return httpx.Response(400, json={"message": "bad service"})
+            old, name = self.states[entity_id]
+            new = "on" if service == "turn_on" else "off"
+            if old in ("unavailable", "unknown") or old == new:
+                return httpx.Response(200, json=[])          # nothing changed: HA lists no states
+            self.states[entity_id] = (new, name)
+            return httpx.Response(200, json=[self.state_object(entity_id)])
         return httpx.Response(404, json={"message": "Not found"})
+
+    def state_object(self, entity_id: str) -> dict:
+        state, name = self.states[entity_id]
+        return {"entity_id": entity_id, "state": state, "attributes": {"friendly_name": name}}
 
     def command(self, type_: str, **fields):
         self.commands.append({"type": type_, **fields})
@@ -175,6 +202,8 @@ class FakeHomeAssistant:
         @asynccontextmanager
         async def websocket():
             token = hass._token()
+            if fake.stall:
+                await asyncio.sleep(fake.stall)
             if fake.down:
                 raise ToolError("Home Assistant is unreachable (ConnectionRefusedError)")
             if token != HA_TOKEN:
@@ -234,11 +263,16 @@ def clock() -> Clock:
 
 
 @pytest.fixture
-def registry(weather, hass, clock) -> Registry:
+def home_devices(hass, clock) -> HomeDevices:
+    return HomeDevices(hass, refresh=60, min_refresh=10, listing_wait=0.2, clock=clock)
+
+
+@pytest.fixture
+def registry(weather, hass, home_devices) -> Registry:
     r = Registry()
     weather_tools.register(r, weather)
     pi_tools.register(r)
-    home_tools.register(r, hass, HomeDevices(hass, refresh=60, min_refresh=10, clock=clock))
+    home_tools.register(r, hass, home_devices)
     return r
 
 

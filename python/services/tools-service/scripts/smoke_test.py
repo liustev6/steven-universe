@@ -6,7 +6,7 @@ ports 443 and 8443 and TLS exactly like a real caller's.
 
 It authenticates as `smoke-test`, whose grant at tools-service is `weather/forecast` and `home/devices`
 (auth-service policy.yaml): it must see those tools and only those, on the REST API and on MCP, and be
-refused the others. Open-Meteo or Home Assistant being down is reported, not failed: a deploy isn't rolled
+refused the others; it can read the home's devices but never switch one (a deploy turns nothing on or off). Open-Meteo or Home Assistant being down is reported, not failed: a deploy isn't rolled
 back for a service it doesn't own. Home Assistant refusing the token is a failure: that's this deploy's.
 """
 
@@ -84,6 +84,9 @@ async def main() -> int:
             check("API: home devices with their state", ok, detail)
         else:
             print(f"WARN  API: home devices: Home Assistant unavailable  ({r.status_code})")
+        device = (r.json().get("devices") or [{"id": "any"}])[0]["id"] if r.status_code == 200 else "any"
+        r = await api.patch(f"/v1/home/devices/{device}", json={"on": True}, headers=auth)
+        check("API: switching, not granted, is refused", r.status_code == 403, str(r.status_code))
 
     async with httpx2.AsyncClient(timeout=20) as raw:
         r = await raw.post(MCP, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})

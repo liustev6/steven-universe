@@ -63,7 +63,8 @@ async def serve(settings: Settings) -> None:
                              headers={"User-Agent": "steven-universe-tools-service"})
     hass_http = httpx.AsyncClient(base_url=settings.HOME_URL, timeout=settings.HOME_TIMEOUT_SECONDS,
                                   headers={"User-Agent": "steven-universe-tools-service"})
-    hass = HomeAssistant(hass_http, settings.HOME_TOKEN_FILE, timeout=settings.HOME_TIMEOUT_SECONDS)
+    hass = HomeAssistant(hass_http, settings.HOME_TOKEN_FILE, timeout=settings.HOME_TIMEOUT_SECONDS,
+                         action_timeout=settings.HOME_ACTION_TIMEOUT_SECONDS)
     registry = build_registry(settings, http, hass)
     auth = ServiceAuth.from_env(AUDIENCE)                       # SERVICE_AUTH_ISSUER
     mcp_server, mcp_app = create_mcp(

@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     HOME_URL: str = "http://ha.lan.liustev6.ca"
     HOME_TOKEN_FILE: Path = Path("/run/secrets/home_assistant_token")
     HOME_TIMEOUT_SECONDS: float = 3.0
+    HOME_ACTION_TIMEOUT_SECONDS: float = 8.0     # an action: HA answers once the device has (Bluetooth: retries)
     HOME_REFRESH_SECONDS: float = 60.0
 
     LOG_LEVEL: str = "INFO"

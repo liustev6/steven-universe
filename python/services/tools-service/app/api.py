@@ -6,6 +6,7 @@ api-service (tools.md TL13). The same tools, check and audit as MCP (app.registr
     GET /v1/weather/current?place=…               weather/current
     GET /v1/weather/forecast?place=…&days=…       weather/forecast
     GET /v1/home/devices                          home/devices
+    PATCH /v1/home/devices/{device}  {"on": …}    home/switch_set (the device's id, name or alias)
 
 Every route but /health needs a token for tools-service with `tools:call`; each tool route also needs
 its tool granted (403 otherwise). Errors are RFC 9457 problem details.
@@ -23,7 +24,7 @@ from service_auth import Principal
 from service_auth.fastapi_auth import ServiceAuth
 
 from app.access import SCOPE
-from app.registry import Denied, Registry, Tool, ToolError, call
+from app.registry import Denied, Registry, Tool, ToolError, call, listing
 
 
 def problem(status: int, title: str, detail: str, **extra) -> JSONResponse:
@@ -31,9 +32,24 @@ def problem(status: int, title: str, detail: str, **extra) -> JSONResponse:
                         status_code=status, media_type="application/problem+json")
 
 
-def describe(tool: Tool) -> dict:
-    return {"name": tool.location, "mcp_name": tool.mcp_name, "title": tool.title, "description": tool.description,
-            "read_only": tool.read_only, "api": tool.api_path, "arguments": tool.arguments.model_json_schema()}
+async def describe(tool: Tool, p: Principal) -> dict:
+    listed = await listing(tool, p)
+    return {"name": tool.location, "mcp_name": tool.mcp_name, "title": tool.title, "description": listed.description,
+            "read_only": tool.read_only, "api": f"{tool.api_method} {tool.api_path}" if tool.api_path else None,
+            "arguments": listed.input_schema}
+
+
+async def arguments(tool: Tool, request: Request) -> dict:
+    """GET: the query's parameters. Otherwise the JSON body (an object), and the path's parameters over it."""
+    if tool.api_method == "GET":
+        return dict(request.query_params)
+    try:
+        body = await request.json()
+    except ValueError:
+        raise ValueError("the body must be JSON") from None
+    if not isinstance(body, dict):
+        raise ValueError("the body must be a JSON object")
+    return {**body, **request.path_params}
 
 
 def create_api(registry: Registry, auth: ServiceAuth, *, revision: str,
@@ -51,12 +67,16 @@ def create_api(registry: Registry, auth: ServiceAuth, *, revision: str,
 
     @app.get("/v1/tools")
     async def tools(p: Principal = Depends(caller)):
-        return {"tools": [describe(t) for t in registry.visible_to(p)]}
+        return {"tools": [await describe(t, p) for t in registry.visible_to(p)]}
 
     def route(tool: Tool):
         async def handler(request: Request, p: Principal = Depends(caller)):
             try:
-                return await call(registry, tool.location, p, dict(request.query_params), interface="api")
+                args = await arguments(tool, request)
+            except ValueError as e:
+                return problem(400, "Bad Request", str(e))
+            try:
+                return await call(registry, tool.location, p, args, interface="api")
             except Denied:
                 return problem(403, "Forbidden", f"this token may not call {tool.location}")
             except ValidationError as e:
@@ -68,5 +88,5 @@ def create_api(registry: Registry, auth: ServiceAuth, *, revision: str,
 
     for tool in registry:
         if tool.api_path:
-            app.add_api_route(tool.api_path, route(tool), methods=["GET"], name=tool.location)
+            app.add_api_route(tool.api_path, route(tool), methods=[tool.api_method], name=tool.location)
     return app

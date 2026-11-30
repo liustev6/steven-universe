@@ -11,11 +11,11 @@ from tests.conftest import HA_TOKEN, bearer, entity
 from tests.test_mcp import anyio_backend, session  # noqa: F401  (the fixture, used by @pytest.mark.anyio)
 
 BEDROOM_LIGHT = {"id": "reg-light", "name": "Bed Room Light Switch", "area": "Bedroom", "kind": "switch",
-                 "state": {"on": True, "available": True}, "tool": None, "aliases": ["bedroom light"]}
+                 "state": {"on": True, "available": True}, "tool": "home/switch_set", "aliases": ["bedroom light"]}
 WASHROOM_PLUG = {"id": "reg-plug", "name": "Washroom Plug", "area": "Bedroom", "kind": "switch",
-                 "state": {"on": False, "available": True}, "tool": None}
+                 "state": {"on": False, "available": True}, "tool": "home/switch_set"}
 KITCHEN_LIGHT = {"id": "reg-kitchen", "name": "Kitchen Light", "area": "Kitchen", "kind": "switch",
-                 "state": {"on": None, "available": False}, "tool": None}
+                 "state": {"on": None, "available": False}, "tool": "home/switch_set"}
 
 
 def devices(api, issuer, locations=("home/",)):
@@ -136,6 +136,6 @@ async def test_home_devices_over_mcp(mcp, issuer):
         async with client:
             tools = (await client.list_tools()).tools
             result = await client.call_tool("home_devices", {})
-    assert [t.name for t in tools] == ["home_devices"] and tools[0].annotations.read_only_hint is True
+    assert [t.name for t in tools] == ["home_devices", "home_switch_set"] and tools[0].annotations.read_only_hint is True
     assert not result.is_error
     assert result.structured_content["devices"] == [BEDROOM_LIGHT, WASHROOM_PLUG, KITCHEN_LIGHT]

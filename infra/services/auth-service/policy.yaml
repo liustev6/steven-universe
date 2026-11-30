@@ -143,7 +143,7 @@ clients:
       tools-service:                     # what Hey Pi's agent may use (its agent sessions get all of this unless a profile's mcp_tools narrows it)
         scopes: [tools:call]
         authorization_details:
-          - {type: tool_access, actions: [call], locations: ["weather/", "pi/"]}   # pi/: Hey Pi's own (end_conversation)
+          - {type: tool_access, actions: [call], locations: ["weather/", "pi/", "home/"]}   # pi/: Hey Pi's own (end_conversation); home/: every device HA exposes (tools.md TL18), reading and switching
       file-management:
         scopes: [files:read, files:write, files:delete, files:list]
         authorization_details:
