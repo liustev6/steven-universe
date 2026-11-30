@@ -17,7 +17,7 @@
 #
 # OpenBao login: if there is no valid one, the script asks for your password (user $BAO_USER,
 # default steven) and the bao CLI keeps the login for 1 hour, so the next deploys don't ask again.
-# An exported BAO_TOKEN is used if it is still valid. OpenBao must be unsealed (docs/specs/boot.md).
+# An exported BAO_TOKEN (or VAULT_TOKEN) is used if it is still valid. OpenBao must be unsealed (docs/specs/boot.md).
 #
 # Requires on the Mac: git, yq, bao, curl; gh (optional: waits for a running build). Spec: docs/specs/deployer.md (D12), secrets-manager.md (S15-S17).
 ##############################################################################
@@ -97,7 +97,9 @@ if [ "$NSECRETS" -gt 0 ]; then
     [ "$rc" -ne 2 ] || die "OpenBao is sealed: unseal it first (docs/specs/boot.md, step 1)."
     [ "$rc" -ne 1 ] || die "OpenBao at $BAO_ADDR is unreachable (Tailscale on? CT 104 up?)."
     if ! bao token lookup >/dev/null 2>&1; then
-        unset BAO_TOKEN                     # an expired export would hide the CLI's stored login
+        # An expired export would hide the CLI's stored login, and the bao CLI reads VAULT_TOKEN too
+        # (OpenTofu's, exported for `tofu apply`: infra/secrets-manager/README.md).
+        unset BAO_TOKEN VAULT_TOKEN
         if ! bao token lookup >/dev/null 2>&1; then
             [ -t 0 ] || die "Not logged in to OpenBao. Run: BAO_ADDR=$BAO_ADDR bao login -method=userpass username=$BAO_USER"
             echo -e "OpenBao login as ${BLUE}$BAO_USER${NC} at $BAO_ADDR (kept for 1 hour by the bao CLI):"
