@@ -67,12 +67,20 @@ def test_a_rename_in_ha_keeps_the_device(api, issuer, home, clock):
     assert registry_reads(home) == 2
 
 
-def test_names_and_areas_fall_back_without_a_state_or_an_area():
+def test_without_a_state_the_name_is_ha_s_from_the_registries():
+    # HA's naming: yours; else the device's name (+ the entity's own) for has_entity_name; else the integration's.
     reg = Registries(
-        entities=[entity("r1", "switch.loaded", "d1", original_name="Heater"), entity("r2", "light.nowhere")],
-        devices=[{"id": "d1", "area_id": "bedroom"}], areas=[{"area_id": "bedroom", "name": "Bedroom"}])
-    found = derive(reg, states={})
-    assert [(d.id, d.name, d.area) for d in found] == [("r2", "light.nowhere", None), ("r1", "Heater", "Bedroom")]
+        entities=[entity("r1", "switch.plug", "d1", has_entity_name=True),                      # a main entity
+                  entity("r2", "switch.plug_2", "d1", has_entity_name=True, original_name="Outlet 2"),
+                  entity("r3", "switch.heater", "d2", original_name="Heater"),
+                  entity("r4", "switch.renamed", "d1", has_entity_name=True, name="Desk lamp"),
+                  entity("r5", "light.nowhere")],
+        devices=[{"id": "d1", "area_id": "bedroom", "name": "Washroom Plug", "name_by_user": None},
+                 {"id": "d2", "area_id": None, "name": "Old heater", "name_by_user": "Heater box"}],
+        areas=[{"area_id": "bedroom", "name": "Bedroom"}])
+    found = {d.id: (d.name, d.area) for d in derive(reg, states={})}
+    assert found == {"r1": ("Washroom Plug", "Bedroom"), "r2": ("Washroom Plug Outlet 2", "Bedroom"),
+                     "r3": ("Heater", None), "r4": ("Desk lamp", "Bedroom"), "r5": ("light.nowhere", None)}
 
 
 def test_not_granted_is_403(api, issuer, home):

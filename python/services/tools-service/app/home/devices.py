@@ -44,20 +44,34 @@ def exposed(entity: dict) -> bool:
             and entity.get("disabled_by") is None and OPT_OUT_LABEL not in (entity.get("labels") or []))
 
 
+def registry_name(entity: dict, device: dict | None) -> str | None:
+    """HA's name for an entity from its registries (when it has no state to give its friendly_name): your
+    name for it; else, for an entity named by its integration after its device (`has_entity_name`), the
+    device's name and the entity's own ("Washroom Plug", "Washroom Plug LED"); else the integration's."""
+    if entity.get("name"):
+        return entity["name"]
+    device_name = device and (device.get("name_by_user") or device.get("name"))
+    own = entity.get("original_name")
+    if entity.get("has_entity_name") and device_name:
+        return f"{device_name} {own}" if own else device_name
+    return own or device_name
+
+
 def derive(reg: Registries, states: dict[str, dict]) -> list[Device]:
     """The exposed devices, sorted by area and name (a stable list: the same HA, the same answer)."""
-    device_areas = {d["id"]: d.get("area_id") for d in reg.devices}
+    devices = {d["id"]: d for d in reg.devices}
     area_names = {a["area_id"]: a["name"] for a in reg.areas}
     found = []
     for e in reg.entities:
         if not exposed(e):
             continue
         entity_id = e["entity_id"]
-        area_id = e.get("area_id") or device_areas.get(e.get("device_id"))
+        device = devices.get(e.get("device_id"))
+        area_id = e.get("area_id") or (device or {}).get("area_id")
         friendly = (states.get(entity_id) or {}).get("attributes", {}).get("friendly_name")
         aliases = ((reg.extended.get(entity_id) or {}).get("aliases")) or []
         found.append(Device(
-            id=e["id"], entity=entity_id, name=friendly or e.get("name") or e.get("original_name") or entity_id,
+            id=e["id"], entity=entity_id, name=friendly or registry_name(e, device) or entity_id,
             area=area_names.get(area_id), area_id=area_id, kind=KINDS[entity_id.split(".", 1)[0]],
             aliases=tuple(a for a in aliases if isinstance(a, str) and a.strip())))
     return sorted(found, key=lambda d: ((d.area or "").lower(), d.name.lower()))
