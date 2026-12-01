@@ -8,7 +8,10 @@ import SoundButton from "@/components/prototype/SoundButton";
 import AmbientMusic from "@/components/prototype/AmbientMusic";
 import CentreFog from "./CentreFog";
 import Floor from "./Floor";
-import { introTime, type Intro } from "./morph";
+import { useInputDevice } from "@/hooks/useInputDevice";
+import FloorNotes from "./floor-notes/FloorNotes";
+import { notesText } from "./floor-notes/layout";
+import { introTime, walkProgress, type Intro } from "./morph";
 import { sphereConfig } from "./sphere-config";
 import { particleFragment, particleVertex } from "./sphere-shaders";
 import { letterPoints, pairWithSphere } from "./text-points";
@@ -66,28 +69,31 @@ function particleGeometry(data: Float32Array, rest: Float32Array, letters: Lette
  * The camera. On the landing page it stands `landing.distance` back, just above the floor, looking
  * almost level, so the light pool is a thin line under the title (the same on every screen, since
  * the title is a fixed size). On Continue it walks in and rises, round the sphere's centre, until it
- * looks down from `final.elevation`, far enough back that the sphere is max(`minPx`, `fill` × the
- * shorter side) across. The distance closes by the same ratio each moment, so the walk feels steady.
+ * looks down from the final pose for the screen's shape, far enough back that the sphere is
+ * max(`minPx`, `fill` × the shorter side) across, capped so the notes on the floor fit below it. The distance closes by the same ratio each moment, so the walk feels steady.
  * Dragging nudges it against the drag, still aimed at the sphere: the floor slides behind it.
  */
 function Framing({ swipes, still, introRef }: { swipes: RefObject<Swipe[]>; still: boolean; introRef: RefObject<Intro> }) {
   const nudge = useRef({ x: 0, y: 0, vx: 0, vy: 0 });
   useFrame(({ camera, size }, delta) => {
-    const { fov, fill, minPx, landing: from, final, lift } = cameraConfig;
+    const { fov, fill, minPx, landing: from } = cameraConfig;
+    const final = cameraConfig.final[size.width >= size.height ? "landscape" : "portrait"];
     // Far enough that the 1 m sphere is `across` CSS px wide (the screen is 2·distance·tan(fov/2) metres tall).
-    const across = Math.max(fill * Math.min(size.width, size.height), minPx);
+    const across = Math.min(Math.max(fill * Math.min(size.width, size.height), minPx), final.heightShare * size.height);
     const distance = size.height / (2 * Math.tan(toRadians(fov / 2)) * across);
 
-    // The walk in, 0 (landing page) → 1, eased in and out.
-    const p = Math.min(1, Math.max(0, (introTime(introRef.current, still) - lift.start) / lift.seconds));
-    const e = p * p * (3 - 2 * p);
+    const e = walkProgress(introRef.current, still);
     const fromY = sphereConfig.floor.y + from.aboveFloor;
     const fromAngle = Math.atan2(fromY, from.distance);
     const fromRadius = Math.hypot(fromY, from.distance);
     const fromAimY = fromY - from.distance * Math.tan(toRadians(from.lookDown));
+    // The final aim: the point under the sphere that puts its centre `final.centre` down the screen.
+    const [toY, toZ] = [distance * Math.sin(toRadians(final.elevation)), distance * Math.cos(toRadians(final.elevation))];
+    const below = Math.atan((0.5 - final.centre) * 2 * Math.tan(toRadians(fov / 2)));
+    const toAimY = toY - toZ * Math.tan(Math.atan2(toY, toZ) + below);
     const angle = fromAngle + (toRadians(final.elevation) - fromAngle) * e;
     const radius = fromRadius * (distance / fromRadius) ** e;
-    const aimY = fromAimY + (final.aimY - fromAimY) * e;
+    const aimY = fromAimY + (toAimY - fromAimY) * e;
 
     const n = nudge.current;
     if (!still) {
@@ -211,6 +217,7 @@ export default function ParticleSphere() {
     introRef.current = { enteredAt: performance.now() };
   };
   const entered = letters !== null;
+  const input = useInputDevice();
 
   return (
     <div className="absolute inset-0 touch-none" style={{ background }}>
@@ -223,7 +230,8 @@ export default function ParticleSphere() {
         >
           <color attach="background" args={[background]} />
           <Framing swipes={swipes} still={still} introRef={introRef} />
-          <Floor />
+          <Floor still={still} introRef={introRef} />
+          <FloorNotes still={still} introRef={introRef} />
           <CentreFog still={still} introRef={introRef} />
           {geometry && <Balls geometry={geometry} still={still} introRef={introRef} swipes={swipes} />}
         </Canvas>
@@ -249,6 +257,8 @@ export default function ParticleSphere() {
         </div>
       </div>
 
+      {/* The floor notes, for screen readers (on screen they're painted on the floor). */}
+      {entered && <p className="sr-only">{notesText(input)}</p>}
       <SoundButton />
       {/* Plays while sound is on. */}
       <AmbientMusic />

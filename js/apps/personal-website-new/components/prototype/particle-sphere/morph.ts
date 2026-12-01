@@ -15,5 +15,18 @@ export function introTime(state: Intro, still: boolean) {
   return (performance.now() - state.enteredAt) / 1000;
 }
 
+/** How far the camera's walk in has got, 0 (landing page) → 1, eased in and out. */
+export function walkProgress(state: Intro, still: boolean) {
+  const { start, seconds } = sphereConfig.camera.lift;
+  const p = Math.min(1, Math.max(0, (introTime(state, still) - start) / seconds));
+  return p * p * (3 - 2 * p);
+}
+
+/** The reading light and the floor notes: they come up over the last half of the walk in, 0 → 1. */
+export function readingAmount(state: Intro, still: boolean) {
+  const t = Math.min(1, Math.max(0, walkProgress(state, still) * 2 - 1));
+  return t * t * (3 - 2 * t);
+}
+
 /** How far the title is into becoming the sphere, 0 → 1 (the fog fades in with it). */
 export const morphProgress = (state: Intro, still: boolean) => Math.min(1, introTime(state, still) / introSeconds);

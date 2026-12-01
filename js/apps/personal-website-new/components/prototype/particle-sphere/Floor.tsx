@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useMemo } from "react";
-import { useThree } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
 import {
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -15,6 +15,7 @@ import {
   WebGLRenderTarget,
 } from "three";
 import { f, PERLIN, TO_SRGB, vec3 } from "./glsl-common";
+import { readingAmount, type Intro } from "./morph";
 import { sphereConfig } from "./sphere-config";
 
 const { floor } = sphereConfig;
@@ -72,10 +73,12 @@ void main() {
 
 /**
  * Each frame: the baked patches, a fine streaky grain (live, faded out where it would be finer
- * than a pixel), the light pool under the sphere, and the fade into the dark.
+ * than a pixel), the light pool under the sphere and the reading light in front of it, and the
+ * fade into the dark.
  */
 const floorFragment = /* glsl */ `
 uniform sampler2D uPatches;
+uniform float uReading;
 varying vec2 vLocal;
 varying float vDistance;
 ${PERLIN}
@@ -89,6 +92,9 @@ void main() {
   float texture = patches * grain;
   float fade = exp(-vDistance * ${f(FADE)});
   float pool = exp(-pow(length(vLocal) / ${f(floor.pool.radius)}, 2.0)) * texture * ${f(floor.pool.strength)};
+  // The reading light, in front of the sphere (the plane's local y is the floor's −z).
+  vec2 r = vec2(vLocal.x / ${f(floor.reading.radius[0])}, (-vLocal.y - ${f(floor.reading.centreZ)}) / ${f(floor.reading.radius[1])});
+  pool += exp(-dot(r, r)) * texture * ${f(floor.reading.strength)} * uReading;
   vec3 c = mix(${vec3(background)}, ${vec3(srgbToLinear(floor.colour))} * texture, fade) + ${vec3(srgbToLinear(floor.pool.colour))} * pool;
   gl_FragColor = vec4(toSRGB(c), 1.0);
 }
@@ -99,7 +105,7 @@ void main() {
  * pool": a plane `floor.y` below the sphere. The damp patches never change, so they're drawn once
  * into a small image (1 byte a pixel, mipmapped so the far floor doesn't shimmer).
  */
-export default function Floor() {
+export default function Floor({ still, introRef }: { still: boolean; introRef: RefObject<Intro> }) {
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const target = useMemo(
@@ -117,9 +123,15 @@ export default function Floor() {
     [gl],
   );
   const material = useMemo(
-    () => new ShaderMaterial({ vertexShader: floorVertex, fragmentShader: floorFragment, uniforms: { uPatches: { value: target.texture } } }),
+    () => new ShaderMaterial({ vertexShader: floorVertex, fragmentShader: floorFragment, uniforms: { uPatches: { value: target.texture }, uReading: { value: 0 } } }),
     [target],
   );
+
+  // The reading light comes up at the end of the walk in (with the notes).
+  const mesh = useRef<Mesh<PlaneGeometry, ShaderMaterial>>(null);
+  useFrame(() => {
+    if (mesh.current) mesh.current.material.uniforms.uReading.value = readingAmount(introRef.current, still);
+  });
 
   // Draw the patches once, then let the floor show.
   useEffect(() => {
@@ -144,7 +156,7 @@ export default function Floor() {
   }, [gl, target, material, invalidate]);
 
   return (
-    <mesh rotation-x={-Math.PI / 2} position-y={floor.y} material={material} renderOrder={-1}>
+    <mesh ref={mesh} rotation-x={-Math.PI / 2} position-y={floor.y} material={material} renderOrder={-1}>
       <planeGeometry args={[EXTENT, EXTENT]} />
     </mesh>
   );

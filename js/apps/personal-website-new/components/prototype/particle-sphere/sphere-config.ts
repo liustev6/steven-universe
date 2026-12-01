@@ -78,6 +78,22 @@ export const sphereConfig = {
     colour: [0.035, 0.045, 0.075] as const,
     /** The light pool under the sphere: radius (m), brightness, cool white (sRGB). */
     pool: { radius: 0.65, strength: 0.32, colour: [0.78, 0.83, 0.95] as const },
+    /**
+     * A wide, soft light on the floor in front of the sphere, where the notes are written: centred
+     * this far (m) toward the viewer, this wide and deep (m), this bright. It fades in at the end of
+     * the walk in, so the landing page's line stays as it is.
+     */
+    reading: { centreZ: 0.6, radius: [2.4, 0.6] as const, strength: 0.45 },
+  },
+
+  /**
+   * The notes written on the floor in front of the sphere ("Chat with StevenAI", "Scroll down to
+   * view more"): dark ink, legible only where the floor is lit. Laid out in floor-notes/layout.ts.
+   */
+  notes: {
+    /** The ink (sRGB) and how opaque it is. */
+    ink: "#121318",
+    opacity: 0.92,
   },
 
   /**
@@ -86,13 +102,25 @@ export const sphereConfig = {
    */
   camera: {
     fov: 35,
-    /** The sphere's size after Continue: max(`minPx`, `fill` × the screen's shorter side), like CSS `max(330px, 45vmin)`. */
+    /**
+     * The sphere's size after Continue: max(`minPx`, `fill` × the screen's shorter side), like CSS
+     * `max(330px, 45vmin)`, but no more than the final pose's `heightShare` of the screen's height
+     * (so the notes on the floor below it fit).
+     */
     fill: 0.45,
     minPx: 330,
     /** Landing: metres from the sphere (the same on every screen) and above the floor, tilted down this many degrees. */
     landing: { distance: 8.65, aboveFloor: 1, lookDown: 6.4 },
-    /** After Continue: looking down from this many degrees up, aimed this far (m) below the sphere's centre. */
-    final: { elevation: 22, aimY: -0.1 },
+    /**
+     * After Continue, one pose per screen shape (landscape: wider than tall): looking down from
+     * this many degrees up, with the sphere's centre this far down the screen (0.5 = the middle; a
+     * little less leaves it slightly high) and at most this share of the screen's height. The steep
+     * look down keeps the notes on the floor around the sphere's foot in view.
+     */
+    final: {
+      landscape: { elevation: 46, centre: 0.42, heightShare: 0.44 },
+      portrait: { elevation: 46, centre: 0.4, heightShare: 0.4 },
+    },
     /** The walk in: from this many seconds after Continue, over this many seconds. */
     lift: { start: 0.3, seconds: 3.2 },
   },
