@@ -28,8 +28,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       ...MOVED_TO_2D.map((page) => ({ source: `/${page}`, destination: `/2d/${page}`, permanent: true })),
-      // The 3D site used to live under /prototype; /prototype itself is now the new landing page's
-      // prototype (app/prototype), so only the old lobby address still redirects.
+      // The 3D site used to live under /prototype, and later the new landing page was tried out there.
+      { source: "/prototype", destination: "/", permanent: true },
       { source: "/prototype/home", destination: "/3d/home", permanent: true },
     ];
   },

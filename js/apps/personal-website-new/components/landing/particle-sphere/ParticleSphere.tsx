@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Vector2, Vector3, Vector4, type PerspectiveCamera, type ShaderMaterial } from "three";
-import landing from "@/components/landing/Landing.module.css";
-import SoundButton from "@/components/prototype/SoundButton";
-import AmbientMusic from "@/components/prototype/AmbientMusic";
+import Link from "next/link";
+import { sans as monitorSans } from "@/components/3d/building/common/fonts";
+import { useInputDevice } from "@/hooks/useInputDevice";
+import landing from "../Landing.module.css";
 import CentreFog from "./CentreFog";
 import Floor from "./Floor";
-import { useInputDevice } from "@/hooks/useInputDevice";
 import FloorNotes from "./floor-notes/FloorNotes";
 import { notesText } from "./floor-notes/layout";
 import { introTime, walkProgress, type Intro } from "./morph";
@@ -20,8 +20,19 @@ import { SWIPE_LIFE, SWIPE_SAMPLES, useSwipes, type Swipe } from "./use-swipes";
 const { background, intro, parallax, camera: cameraConfig } = sphereConfig;
 
 /** 2,500 balls exported from Blender, 5 floats each: x, y, z (cloud-local, Blender axes, Z up), diameter, twinkle phase. */
-const PARTICLES_URL = "/prototype/sphere-particles.bin";
+const PARTICLES_URL = "/landing/sphere-particles.bin";
 const FLOATS = 5;
+
+/** Where the landing page (/) leads: the sphere after the transition, and the 3D site. */
+export const HOME_25D_HREF = "/25d/home";
+const VIEW_3D_HREF = "/3d/home";
+/** The intro long finished: the sphere formed, the camera walked in (an enteredAt far in the past). */
+const FORMED: Intro = { enteredAt: -1e6 };
+const NOT_ENTERED: Intro = { enteredAt: null };
+
+/** A plain rectangle with square corners, white on the dark page (the old landing page's buttons, inverted). */
+const button =
+  "flex h-12 min-w-52 cursor-pointer items-center justify-center border-2 border-white px-6 text-base font-semibold transition-[color,background-color,opacity] duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white";
 
 /**
  * The camera's drag nudge: drags in the last 0.6 s count, fading at 5/s; the camera follows on a
@@ -180,20 +191,24 @@ function prefersReducedMotion() {
 }
 
 /**
- * The landing prototype. It opens like the old landing page (the real STEV.LIU title sliding in,
- * white on dark, over a thin line of light on the floor); on Continue the text fades out over dots
- * in its letters, which then fly into Steven Universe's particle sphere as the camera walks in and
- * rises. The sphere floats forever with fog in its centre. With reduced motion: no slide, and
- * Continue switches straight to a still sphere.
+ * The landing page (/) and the 2.5D site's home (/25d/home), one page. On / the STEV.LIU title
+ * slides in over a thin line of light on the floor, with two choices. "View in 3D" goes to the 3D
+ * site. "View in 2.5D" plays the transition in place: the text fades out over dots in its letters,
+ * which fly into Steven Universe's particle sphere as the camera walks in and rises, and the
+ * address becomes /25d/home (without leaving the page). Opened at /25d/home, the sphere is already
+ * formed. Back from there returns to the title; forward, to the sphere. With reduced motion: no
+ * slide, and the transition switches straight to a still sphere.
  */
-export default function ParticleSphere() {
+export default function ParticleSphere({ start }: { start: "landing" | "home" }) {
   const [data, setData] = useState<Float32Array | null>(null);
   const [still] = useState(prefersReducedMotion);
+  const [entered, setEntered] = useState(start === "home");
   const [letters, setLetters] = useState<Letters | null>(null);
-  const introRef = useRef<Intro>({ enteredAt: null });
+  const introRef = useRef<Intro>(start === "home" ? FORMED : NOT_ENTERED);
   // The pointer's recent drags: they pull the balls and nudge the camera. Off with reduced motion.
   const swipes = useSwipes(!still);
   const title = useRef<HTMLHeadingElement>(null);
+  const input = useInputDevice();
   const rest = useMemo(() => (data ? restPositions(data) : null), [data]);
   const geometry = useMemo(() => (data && rest ? particleGeometry(data, rest, letters) : null), [data, rest, letters]);
 
@@ -209,15 +224,28 @@ export default function ParticleSphere() {
     };
   }, []);
 
-  // Continue: dots appear in the title's letters (exactly where the browser drew them), behind it; it fades out, then they fly.
-  const onContinue = () => {
+  // Back to / shows the title again; forward to /25d/home, the formed sphere.
+  useEffect(() => {
+    const onHistory = () => {
+      const home = window.location.pathname === HOME_25D_HREF;
+      setEntered(home);
+      setLetters(null);
+      introRef.current = home ? FORMED : NOT_ENTERED;
+    };
+    window.addEventListener("popstate", onHistory);
+    return () => window.removeEventListener("popstate", onHistory);
+  }, []);
+
+  // View in 2.5D: dots appear in the title's letters (exactly where the browser drew them), behind it; it fades out, then they fly.
+  const onView25d = () => {
     if (!rest || !title.current) return;
     const points = letterPoints([...title.current.children], rest.length / 3);
     setLetters(pairWithSphere(rest, points, intro.hold, intro.spread));
+    setEntered(true);
     introRef.current = { enteredAt: performance.now() };
+    // The address follows, without leaving the page (Next.js keeps its router in step).
+    window.history.pushState(null, "", HOME_25D_HREF);
   };
-  const entered = letters !== null;
-  const input = useInputDevice();
 
   return (
     <div className="absolute inset-0 touch-none" style={{ background }}>
@@ -237,31 +265,27 @@ export default function ParticleSphere() {
         </Canvas>
       </div>
 
-      {/* The old landing page's title and its slide-in (components/landing), in white. */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center px-6 font-sans text-white">
+      {/* The title's slide-in (Landing.module.css), then the two choices; both fade out on the way in. */}
+      <div className={`absolute inset-0 flex flex-col items-center justify-center px-6 font-sans text-white ${entered ? "pointer-events-none" : ""}`} aria-hidden={entered}>
         <h1 ref={title} className={`flex text-6xl font-bold transition-opacity duration-1000 ${entered ? "opacity-0" : ""}`}>
           <span className={landing.slideIn}>STEV</span>
           <span className={`${landing.slideIn} ml-2`}>.LIU</span>
         </h1>
-        <div className={`${landing.choices} mt-12`}>
-          <button
-            type="button"
-            onClick={onContinue}
-            disabled={!rest || entered}
-            className={`flex h-12 min-w-52 items-center justify-center border-2 border-white px-6 text-base font-semibold text-white transition-[color,background-color,opacity] duration-300 hover:bg-white hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${
-              entered ? "pointer-events-none opacity-0" : ""
-            }`}
-          >
-            Continue
-          </button>
-        </div>
+        <nav aria-label="Choose a version of the site" className={`${landing.choices} mt-12`}>
+          <div className={`flex flex-col gap-3 transition-opacity duration-300 sm:flex-row sm:gap-4 ${entered ? "opacity-0" : ""}`}>
+            <button type="button" onClick={onView25d} disabled={!rest || entered} className={`${button} text-white hover:bg-white hover:text-black`}>
+              View in 2.5D
+            </button>
+            {/* In the lobby monitor's font (Chakra Petch): a taste of the 3D site. */}
+            <Link href={VIEW_3D_HREF} tabIndex={entered ? -1 : undefined} className={`${button} ${monitorSans.className} bg-white text-black hover:bg-black hover:text-white`}>
+              View in 3D
+            </Link>
+          </div>
+        </nav>
       </div>
 
       {/* The floor notes, for screen readers (on screen they're painted on the floor). */}
       {entered && <p className="sr-only">{notesText(input)}</p>}
-      <SoundButton />
-      {/* Plays while sound is on. */}
-      <AmbientMusic />
     </div>
   );
 }

@@ -4,8 +4,9 @@ import { useEffect } from "react";
 import { useSpeaker } from "@/state/SpeakerProvider";
 
 /**
- * The page's music: a soft ambient loop made by the browser's own synth (no audio file), Am – F – C – G, two bars each at 72 bpm: a slow pad, a low bass note and a gentle
- * arpeggio with an echo. It plays through the page's shared audio context, so the sound button
+ * The site's music, on every page (app/layout.tsx), so it carries on from the landing page into
+ * the 3D site: a soft ambient loop made by the browser's own synth (no audio file), Am – F – C – G,
+ * two bars each at 72 bpm: a slow pad, a low bass note and a gentle arpeggio with an echo. It plays through the page's shared audio context, so the sound button
  * turns it on and off (off pauses the context, and with it the music, which resumes where it was).
  */
 const BPM = 72;

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import AmbientMusic from "@/components/sound/AmbientMusic";
+import SoundButton from "@/components/sound/SoundButton";
 import { AppProviders } from "@/state/AppProviders";
 import "./globals.css";
 
@@ -37,10 +39,12 @@ export const metadata: Metadata = {
 
 /**
  * The root layout: the document. Each part of the site brings its own chrome:
- * - app/page.tsx  the landing page (/): the intro, then a choice of 2D or 3D
+ * - app/page.tsx  the landing page (/): STEV.LIU, then a choice of 2.5D or 3D
+ * - app/25d/      the 2.5D site (the particle sphere), from /25d/home
  * - app/2d/       the 2D website (neon trail, navbar, footer, chatbot)
  * - app/3d/       the 3D website (the walkable lobby), full screen
- * Around them all, the site-wide state (state/AppProviders.tsx): sound and microphone access.
+ * Around them all, the site-wide state (state/AppProviders.tsx): sound and microphone access; and
+ * over them, the sound button and the music, which stay put (and keep playing) from page to page.
  */
 export default function RootLayout({
   children,
@@ -50,7 +54,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          {children}
+          <SoundButton />
+          <AmbientMusic />
+        </AppProviders>
       </body>
     </html>
   );

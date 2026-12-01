@@ -1,5 +1,5 @@
 /**
- * The /prototype landing page's main knobs: STEV.LIU, which turns into Steven Universe's particle
+ * The landing page's (/ and /25d/home) main knobs: STEV.LIU, which turns into Steven Universe's particle
  * sphere over a dark floor with a pool of light. Ported from Steven_Universe_Hologram.blend.
  * Finer details (noise, sample counts, the Blender import) live as constants in the file that uses
  * them.
