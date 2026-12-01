@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Vector2, Vector3, Vector4, type PerspectiveCamera, type ShaderMaterial } from "three";
 import landing from "@/components/landing/Landing.module.css";
+import SoundButton from "@/components/prototype/SoundButton";
+import AmbientMusic from "@/components/prototype/AmbientMusic";
 import CentreFog from "./CentreFog";
 import Floor from "./Floor";
 import { introTime, type Intro } from "./morph";
@@ -246,6 +248,10 @@ export default function ParticleSphere() {
           </button>
         </div>
       </div>
+
+      <SoundButton />
+      {/* Plays while sound is on. */}
+      <AmbientMusic />
     </div>
   );
 }

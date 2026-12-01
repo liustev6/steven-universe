@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AppProviders } from "@/state/AppProviders";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -35,10 +36,11 @@ export const metadata: Metadata = {
 };
 
 /**
- * The root layout: only the document. Each part of the site brings its own chrome:
+ * The root layout: the document. Each part of the site brings its own chrome:
  * - app/page.tsx  the landing page (/): the intro, then a choice of 2D or 3D
  * - app/2d/       the 2D website (neon trail, navbar, footer, chatbot)
  * - app/3d/       the 3D website (the walkable lobby), full screen
+ * Around them all, the site-wide state (state/AppProviders.tsx): sound and microphone access.
  */
 export default function RootLayout({
   children,
@@ -47,7 +49,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <AppProviders>{children}</AppProviders>
+      </body>
     </html>
   );
 }
