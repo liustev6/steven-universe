@@ -7,6 +7,7 @@ import Link from "next/link";
 import { sans as monitorSans } from "@/components/3d/building/common/fonts";
 import { useInputDevice } from "@/hooks/useInputDevice";
 import landing from "../Landing.module.css";
+import ScrollIndex from "../ScrollIndex";
 import CentreFog from "./CentreFog";
 import Floor from "./Floor";
 import FloorNotes from "./floor-notes/FloorNotes";
@@ -284,6 +285,8 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
         </nav>
       </div>
 
+      {/* The 2.5D site's section index, top centre, once the camera has walked in. */}
+      <ScrollIndex visible={entered} />
       {/* The floor notes, for screen readers (on screen they're painted on the floor). */}
       {entered && <p className="sr-only">{notesText(input)}</p>}
     </div>

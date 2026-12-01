@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect } from "react";
-import { useSpeaker } from "@/state/SpeakerProvider";
+import { useMusic } from "@/state/MusicProvider";
 
 /**
  * The site's music, on every page (app/layout.tsx), so it carries on from the landing page into
  * the 3D site: a soft ambient loop made by the browser's own synth (no audio file), Am – F – C – G,
- * two bars each at 72 bpm: a slow pad, a low bass note and a gentle arpeggio with an echo. It plays through the page's shared audio context, so the sound button
- * turns it on and off (off pauses the context, and with it the music, which resumes where it was).
+ * two bars each at 72 bpm: a slow pad, a low bass note and a gentle arpeggio with an echo. It plays
+ * through the music's own audio context (state/MusicProvider.tsx), so the music button turns it on
+ * and off (off pauses the context, and with it the music, which resumes where it was).
  */
 const BPM = 72;
 const EIGHTH = 60 / BPM / 2;
@@ -37,7 +38,7 @@ function note(ctx: AudioContext, out: AudioNode, midi: number, start: number, le
 }
 
 export default function AmbientMusic() {
-  const { audio } = useSpeaker();
+  const { audio } = useMusic();
 
   useEffect(() => {
     if (!audio) return;

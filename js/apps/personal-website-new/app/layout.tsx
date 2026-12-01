@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import AmbientMusic from "@/components/sound/AmbientMusic";
-import SoundButton from "@/components/sound/SoundButton";
+import MusicButton from "@/components/sound/MusicButton";
 import { AppProviders } from "@/state/AppProviders";
 import "./globals.css";
 
@@ -43,8 +43,9 @@ export const metadata: Metadata = {
  * - app/25d/      the 2.5D site (the particle sphere), from /25d/home
  * - app/2d/       the 2D website (neon trail, navbar, footer, chatbot)
  * - app/3d/       the 3D website (the walkable lobby), full screen
- * Around them all, the site-wide state (state/AppProviders.tsx): sound and microphone access; and
- * over them, the sound button and the music, which stay put (and keep playing) from page to page.
+ * Around them all, the site-wide state (state/AppProviders.tsx): background music and microphone access; and
+ * over them, the background music and its button, which stay put (and keep playing) from page to
+ * page (the 3D site shows the button among its own hints).
  */
 export default function RootLayout({
   children,
@@ -56,7 +57,7 @@ export default function RootLayout({
       <body>
         <AppProviders>
           {children}
-          <SoundButton />
+          <MusicButton />
           <AmbientMusic />
         </AppProviders>
       </body>

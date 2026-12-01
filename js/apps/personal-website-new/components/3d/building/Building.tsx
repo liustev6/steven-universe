@@ -24,6 +24,7 @@ import { PlayerControls, spawnPose, startPose, type PlayerHandle } from "./commo
 import { RotatePrompt } from "./common/RotatePrompt";
 import { TouchJoystick } from "./common/TouchJoystick";
 import { CLASSIC_HREF, GITHUB_REPO } from "./floor/lobby/welcomeBoard";
+import MusicHint from "@/components/sound/MusicHint";
 
 /**
  * R3F's pointer events, except that while the mouse is captured (pointer lock) every raycast
@@ -363,16 +364,22 @@ function BuildingFrom({ urlFloor }: { urlFloor: FloorId }) {
         </a>
       </nav>
 
-      {device === "mouse" && (
-        // How to walk (until the first step), then how to switch mouse mode from the current one.
+      {(device === "mouse" || !portrait) && (
+        // With a mouse: how to walk (until the first step), then how to switch mouse mode from the
+        // current one. Always (with touch, alone): the background music's on/off.
         <div className="pointer-events-none absolute right-4 top-4 flex items-stretch gap-2">
-          <MoveHint />
-          <p className="flex items-center rounded-lg bg-black/45 px-3 py-2 text-xs text-white/85 backdrop-blur">
-            <kbd className="mr-1.5 rounded border border-white/30 px-1.5 py-0.5 font-sans">
-              {mouseCaptured ? "Esc" : "Click"}
-            </kbd>
-            {mouseCaptured ? "to release the mouse" : "to look around"}
-          </p>
+          {device === "mouse" && (
+            <>
+              <MoveHint />
+              <p className="flex items-center rounded-lg bg-black/45 px-3 py-2 text-xs text-white/85 backdrop-blur">
+                <kbd className="mr-1.5 rounded border border-white/30 px-1.5 py-0.5 font-sans">
+                  {mouseCaptured ? "Esc" : "Click"}
+                </kbd>
+                {mouseCaptured ? "to release the mouse" : "to look around"}
+              </p>
+            </>
+          )}
+          <MusicHint />
         </div>
       )}
       {device === "touch" && !portrait && <TouchJoystick moveRef={moveRef} />}

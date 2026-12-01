@@ -61,18 +61,18 @@ export function notesLayout(shape: Shape, input: Input): Note[] {
     ];
   }
   if (shape === "compact" || shape === "square") {
-    // The same two groups, smaller and pulled in toward the sphere; on a squarer screen, closer still.
+    // The same two groups and lettering as landscape, pulled in toward the sphere; on a squarer screen, closer still.
     const l = shape === "compact" ? -0.15 : 0; // the left group's shift (m)
     const r = shape === "compact" ? 0.15 : 0; // the right group's
     return [
-      { kind: "text", text: "Chat with StevenAI", at: [-1.02 + l, 0.56], size: 0.11, align: "left", rotate: -4 },
-      { kind: "arrow", from: [-0.12 + l, 0.5], via: [0.06 + l, 0.5], to: [0.02 + l / 2, 0.36], width: 0.013 },
-      { kind: "icon", path: HAND_TAP, at: [-1.06 + l, 0.68], size: 0.09 },
-      { kind: "text", text: w.hold, at: [-0.98 + l, 0.71], size: 0.075, align: "left", rotate: -3 },
-      { kind: "icon", path: w.twiceIcon, at: [-1.07 + l, 0.8], size: 0.09 },
-      { kind: "text", text: w.twice, at: [-0.98 + l, 0.835], size: 0.075, align: "left", rotate: -3 },
-      { kind: "text", text: w.more, at: [0.62 + r, 0.66], size: 0.075, align: "center", rotate: -3 },
-      { kind: "arrow", from: [0.62 + r, 0.7], via: [0.625 + r, 0.76], to: [0.62 + r, 0.82], width: 0.011 },
+      { kind: "text", text: "Chat with StevenAI", at: [-1.02 + l, 0.54], size: 0.13, align: "left", rotate: -4 },
+      { kind: "arrow", from: [0.07 + l, 0.49], via: [0.28 + l, 0.5], to: [0.24 + l, 0.33], width: 0.016 },
+      { kind: "icon", path: HAND_TAP, at: [-1.08 + l, 0.67], size: 0.11 },
+      { kind: "text", text: w.hold, at: [-0.98 + l, 0.71], size: 0.09, align: "left", rotate: -3 },
+      { kind: "icon", path: w.twiceIcon, at: [-1.1 + l, 0.82], size: 0.11 },
+      { kind: "text", text: w.twice, at: [-0.98 + l, 0.86], size: 0.09, align: "left", rotate: -3 },
+      { kind: "text", text: w.more, at: [0.62 + r, 0.64], size: 0.09, align: "center", rotate: -3 },
+      { kind: "arrow", from: [0.62 + r, 0.69], via: [0.63 + r, 0.765], to: [0.62 + r, 0.84], width: 0.013 },
     ];
   }
   // Portrait: the same, stacked in the narrow strip in front of the sphere.

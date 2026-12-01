@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
   // relative to this, so it must be the repo root for Root Directory = js.
   outputFileTracingRoot: path.join(__dirname, "..", "..", ".."),
   allowedDevOrigins: lanAddresses,
+  // Next's dev-only badge sits bottom right, so it doesn't cover the sound button (bottom left).
+  devIndicators: { position: "bottom-right" },
   /**
    * Old addresses keep working (they're on résumés, profiles and in search results): each moved
    * page answers 308 Permanent Redirect to its new one. Exact paths only, so files in public/

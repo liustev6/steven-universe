@@ -1,18 +1,18 @@
 'use client';
 
 import type { ReactNode } from "react";
-import { SpeakerProvider } from "./SpeakerProvider";
+import { MusicProvider } from "./MusicProvider";
 import { VoiceProvider } from "./VoiceProvider";
 
 /**
  * Every provider under state/, around the whole site (app/layout.tsx). Add new ones here.
- * - speaker: may the page play sound? `useSpeaker()`
+ * - music: the background music, on or off (off to start). `useMusic()`
  * - voice: may it use the microphone? `useVoice()`
  */
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
-    <SpeakerProvider>
+    <MusicProvider>
       <VoiceProvider>{children}</VoiceProvider>
-    </SpeakerProvider>
+    </MusicProvider>
   );
 }
