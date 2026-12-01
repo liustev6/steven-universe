@@ -77,12 +77,12 @@ export function notesLayout(shape: Shape, input: Input): Note[] {
   }
   // Portrait: the same, stacked in the narrow strip in front of the sphere.
   return [
-    { kind: "text", text: "Chat with StevenAI", at: [-0.02, 0.6], size: 0.085, align: "center", rotate: -3 },
-    { kind: "arrow", from: [0.38, 0.55], via: [0.42, 0.49], to: [0.32, 0.44], width: 0.01 },
-    { kind: "icon", path: HAND_TAP, at: [-0.5, 0.7], size: 0.07 },
-    { kind: "text", text: w.hold, at: [-0.43, 0.725], size: 0.062, align: "left", rotate: -3 },
-    { kind: "icon", path: w.twiceIcon, at: [-0.5, 0.81], size: 0.07 },
-    { kind: "text", text: w.twice, at: [-0.43, 0.835], size: 0.062, align: "left", rotate: -3 },
+    { kind: "text", text: "Chat with StevenAI", at: [-0.02, 0.53], size: 0.085, align: "center", rotate: -3 },
+    { kind: "arrow", from: [0.38, 0.48], via: [0.42, 0.42], to: [0.32, 0.37], width: 0.01 },
+    { kind: "icon", path: HAND_TAP, at: [-0.5, 0.63], size: 0.07 },
+    { kind: "text", text: w.hold, at: [-0.43, 0.655], size: 0.062, align: "left", rotate: -3 },
+    { kind: "icon", path: w.twiceIcon, at: [-0.5, 0.74], size: 0.07 },
+    { kind: "text", text: w.twice, at: [-0.43, 0.765], size: 0.062, align: "left", rotate: -3 },
     { kind: "text", text: w.more, at: [-0.06, 0.98], size: 0.062, align: "center" },
     { kind: "arrow", from: [0.3, 0.915], via: [0.303, 0.953], to: [0.3, 0.99], width: 0.009 },
   ];
