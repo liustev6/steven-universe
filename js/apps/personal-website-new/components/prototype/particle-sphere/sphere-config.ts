@@ -1,0 +1,99 @@
+/**
+ * The /prototype landing page's main knobs: STEV.LIU, which turns into Steven Universe's particle
+ * sphere over a dark floor with a pool of light. Ported from Steven_Universe_Hologram.blend.
+ * Finer details (noise, sample counts, the Blender import) live as constants in the file that uses
+ * them.
+ */
+export const sphereConfig = {
+  /** Blender's "Plain Dark" world: the page, and the far floor fades into it. */
+  background: "#05060b",
+  /** Device pixel ratio cap: fill rate is the hidden cost on phones. */
+  dpr: [1, 1.5] as [number, number],
+
+  /** Each ball's size against its size from Blender (1 = as exported). */
+  ballScale: 1,
+  /** Seconds for one slow turn of the flowing sphere. */
+  loopSeconds: 640 / 60,
+
+  /** Five light sweeps cross the camera-facing side, each fading 0 → 1 → 0, on this loop (s). */
+  light: {
+    loopSeconds: 480 / 60,
+    /** Brightness of a ball no sweep is on, and how much a sweep adds. */
+    unlit: 0.1,
+    lit: 0.85,
+  },
+
+  /** The white fog in the centre. */
+  fog: {
+    /** Glow per metre of fog looked through. */
+    brightness: 0.9,
+    /** Full at 0.03 m from the centre, gone by 0.3 m. */
+    fade: [0.03, 0.3] as const,
+  },
+
+  /**
+   * On Continue the dots appear in the title's letters, behind it, as the text fades out (1 s);
+   * then they fly into the sphere. Seconds from Continue.
+   */
+  intro: {
+    /** Every dot stays in its letter this long, */
+    hold: 0.7,
+    /** then leaves within this much more (the centre first), */
+    spread: 0.65,
+    /** and flies this long to the sphere. */
+    flight: 1.56,
+    /** The dots' size in the letters (CSS px). */
+    dotPx: 1.7,
+  },
+
+  /**
+   * Dragging across the sphere: balls near the pointer's path are carried with it, harder the
+   * faster it moves, stretching into long strands, then glide slowly back.
+   */
+  swipe: {
+    /** Pull reaches this far (CSS px) from the pointer's path. */
+    radius: 60,
+    gain: 5,
+    /** Pointer speeds above this (px/s) pull no harder. */
+    maxSpeed: 6000,
+    /** The spring: natural rate (per s) and damping (0 = bounces forever, 1 = no bounce). */
+    hz: 0.7,
+    damping: 0.8,
+    /** No ball moves further than this (CSS px). */
+    maxPx: 360,
+  },
+
+  /** Dragging also nudges the camera against the drag, so the floor slides behind the sphere. */
+  parallax: {
+    /** Metres of camera travel per unit of drag push, and the most it ever moves (m; the sphere is 1 m). */
+    gain: 0.01,
+    max: 0.8,
+  },
+
+  /** The dark floor under the sphere, from Blender's "Ground | Dark floor with light pool". */
+  floor: {
+    /** Metres below the sphere's centre (its bottom is at −0.5). */
+    y: -0.75,
+    /** Deep navy (sRGB). */
+    colour: [0.035, 0.045, 0.075] as const,
+    /** The light pool under the sphere: radius (m), brightness, cool white (sRGB). */
+    pool: { radius: 0.65, strength: 0.32, colour: [0.78, 0.83, 0.95] as const },
+  },
+
+  /**
+   * On the landing page the camera stands far back, just above the floor, so the light pool is a
+   * thin line under the title. On Continue it walks in and rises until it looks down on the sphere.
+   */
+  camera: {
+    fov: 35,
+    /** The sphere's size after Continue: max(`minPx`, `fill` × the screen's shorter side), like CSS `max(330px, 45vmin)`. */
+    fill: 0.45,
+    minPx: 330,
+    /** Landing: metres from the sphere (the same on every screen) and above the floor, tilted down this many degrees. */
+    landing: { distance: 8.65, aboveFloor: 1, lookDown: 6.4 },
+    /** After Continue: looking down from this many degrees up, aimed this far (m) below the sphere's centre. */
+    final: { elevation: 22, aimY: -0.1 },
+    /** The walk in: from this many seconds after Continue, over this many seconds. */
+    lift: { start: 0.3, seconds: 3.2 },
+  },
+};

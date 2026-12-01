@@ -1,0 +1,251 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Vector2, Vector3, Vector4, type PerspectiveCamera, type ShaderMaterial } from "three";
+import landing from "@/components/landing/Landing.module.css";
+import CentreFog from "./CentreFog";
+import Floor from "./Floor";
+import { introTime, type Intro } from "./morph";
+import { sphereConfig } from "./sphere-config";
+import { particleFragment, particleVertex } from "./sphere-shaders";
+import { letterPoints, pairWithSphere } from "./text-points";
+import { SWIPE_LIFE, SWIPE_SAMPLES, useSwipes, type Swipe } from "./use-swipes";
+
+const { background, intro, parallax, camera: cameraConfig } = sphereConfig;
+
+/** 2,500 balls exported from Blender, 5 floats each: x, y, z (cloud-local, Blender axes, Z up), diameter, twinkle phase. */
+const PARTICLES_URL = "/prototype/sphere-particles.bin";
+const FLOATS = 5;
+
+/**
+ * The camera's drag nudge: drags in the last 0.6 s count, fading at 5/s; the camera follows on a
+ * heavy spring (stiffness and damping per second), so it's slower than the balls' pull.
+ */
+const NUDGE = { window: 0.6, decay: 5, stiffness: 18, damping: 7 };
+
+const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+/** Scratch vector for the camera's facing direction, reused every frame. */
+const forward = new Vector3();
+
+/** Each dot's home in the title (CSS px from the screen's centre) and when it leaves it. */
+type Letters = ReturnType<typeof pairWithSphere>;
+
+/** The particles' resting places on the sphere (cloud-local, Blender axes), from the exported file. */
+function restPositions(data: Float32Array) {
+  const n = data.length / FLOATS;
+  const position = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) position.set(data.subarray(i * FLOATS, i * FLOATS + 3), i * 3);
+  return position;
+}
+
+/** The balls: rest position, diameter, twinkle phase, shimmer direction, and (after Continue) letter home and delay. */
+function particleGeometry(data: Float32Array, rest: Float32Array, letters: Letters | null) {
+  const n = rest.length / 3;
+  const size = new Float32Array(n);
+  const phase = new Float32Array(n);
+  const jitter = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    size[i] = data[i * FLOATS + 3];
+    phase[i] = data[i * FLOATS + 4];
+    for (let k = 0; k < 3; k++) jitter[i * 3 + k] = Math.random() * 2 - 1;
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(rest, 3));
+  geometry.setAttribute("aSize", new BufferAttribute(size, 1));
+  geometry.setAttribute("aPhase", new BufferAttribute(phase, 1));
+  geometry.setAttribute("aJitter", new BufferAttribute(jitter, 3));
+  geometry.setAttribute("aText", new BufferAttribute(letters?.home ?? new Float32Array(n * 2), 2));
+  geometry.setAttribute("aDelay", new BufferAttribute(letters?.delay ?? new Float32Array(n), 1));
+  return geometry;
+}
+
+/**
+ * The camera. On the landing page it stands `landing.distance` back, just above the floor, looking
+ * almost level, so the light pool is a thin line under the title (the same on every screen, since
+ * the title is a fixed size). On Continue it walks in and rises, round the sphere's centre, until it
+ * looks down from `final.elevation`, far enough back that the sphere is max(`minPx`, `fill` × the
+ * shorter side) across. The distance closes by the same ratio each moment, so the walk feels steady.
+ * Dragging nudges it against the drag, still aimed at the sphere: the floor slides behind it.
+ */
+function Framing({ swipes, still, introRef }: { swipes: RefObject<Swipe[]>; still: boolean; introRef: RefObject<Intro> }) {
+  const nudge = useRef({ x: 0, y: 0, vx: 0, vy: 0 });
+  useFrame(({ camera, size }, delta) => {
+    const { fov, fill, minPx, landing: from, final, lift } = cameraConfig;
+    // Far enough that the 1 m sphere is `across` CSS px wide (the screen is 2·distance·tan(fov/2) metres tall).
+    const across = Math.max(fill * Math.min(size.width, size.height), minPx);
+    const distance = size.height / (2 * Math.tan(toRadians(fov / 2)) * across);
+
+    // The walk in, 0 (landing page) → 1, eased in and out.
+    const p = Math.min(1, Math.max(0, (introTime(introRef.current, still) - lift.start) / lift.seconds));
+    const e = p * p * (3 - 2 * p);
+    const fromY = sphereConfig.floor.y + from.aboveFloor;
+    const fromAngle = Math.atan2(fromY, from.distance);
+    const fromRadius = Math.hypot(fromY, from.distance);
+    const fromAimY = fromY - from.distance * Math.tan(toRadians(from.lookDown));
+    const angle = fromAngle + (toRadians(final.elevation) - fromAngle) * e;
+    const radius = fromRadius * (distance / fromRadius) ** e;
+    const aimY = fromAimY + (final.aimY - fromAimY) * e;
+
+    const n = nudge.current;
+    if (!still) {
+      // Where the camera wants to be: against the recent drags, fading with age.
+      let tx = 0;
+      let ty = 0;
+      const now = performance.now() / 1000;
+      for (const s of swipes.current) {
+        const age = now - s.t;
+        if (age > NUDGE.window) continue;
+        const w = Math.exp(-age * NUDGE.decay) * parallax.gain;
+        tx -= s.px * w;
+        ty -= s.py * w;
+      }
+      const far = Math.hypot(tx, ty);
+      if (far > parallax.max) {
+        tx *= parallax.max / far;
+        ty *= parallax.max / far;
+      }
+      // A heavy spring toward it.
+      const dt = Math.min(delta, 0.05);
+      const settle = Math.exp(-NUDGE.damping * dt);
+      n.vx = (n.vx + (tx - n.x) * NUDGE.stiffness * dt) * settle;
+      n.vy = (n.vy + (ty - n.y) * NUDGE.stiffness * dt) * settle;
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+    }
+    camera.position.set(n.x, radius * Math.sin(angle) + n.y, radius * Math.cos(angle));
+    camera.lookAt(0, aimY, 0);
+  });
+  return null;
+}
+
+function Balls({ geometry, still, introRef, swipes }: { geometry: BufferGeometry; still: boolean; introRef: RefObject<Intro>; swipes: RefObject<Swipe[]> }) {
+  // A new geometry arrives when Continue gives the dots their letters; let the old one go.
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  // With reduced motion the canvas only draws on demand: draw again when the dots change.
+  const invalidate = useThree((s) => s.invalidate);
+  useEffect(() => invalidate(), [geometry, invalidate]);
+  const material = useRef<ShaderMaterial>(null);
+  const uniforms = useMemo(
+    () => ({
+      uTime: { value: 0 },
+      uPixelScale: { value: 1 },
+      uIntroTime: { value: 0 },
+      uPerCssPx: { value: 0.001 },
+      uTextDot: { value: 1 },
+      uScreenCss: { value: new Vector2() },
+      uSwipe: { value: Array.from({ length: SWIPE_SAMPLES }, () => new Vector4()) },
+      uSwipeAge: { value: new Array<number>(SWIPE_SAMPLES).fill(SWIPE_LIFE) },
+    }),
+    [],
+  );
+  useFrame(({ clock, size, viewport, camera }) => {
+    if (!material.current) return;
+    const tanHalf = Math.tan(toRadians((camera as PerspectiveCamera).fov / 2));
+    // How much one CSS px measures at the sphere's depth (its distance along the view).
+    const depth = -camera.position.dot(camera.getWorldDirection(forward));
+    const u = material.current.uniforms;
+    u.uTime.value = still ? 3 : clock.elapsedTime;
+    u.uPixelScale.value = (size.height * viewport.dpr) / (2 * tanHalf);
+    u.uIntroTime.value = introTime(introRef.current, still);
+    u.uPerCssPx.value = (2 * depth * tanHalf) / size.height;
+    u.uTextDot.value = intro.dotPx * viewport.dpr;
+    u.uScreenCss.value.set(size.width, size.height);
+    // The pointer's recent movements, and how long ago each was (older than SWIPE_LIFE: ignored).
+    const now = performance.now() / 1000;
+    const list = swipes.current;
+    for (let i = 0; i < SWIPE_SAMPLES; i++) {
+      const s = list[i];
+      if (s) u.uSwipe.value[i].set(s.x, s.y, s.px, s.py);
+      u.uSwipeAge.value[i] = s ? now - s.t : SWIPE_LIFE;
+    }
+  });
+  return (
+    <points geometry={geometry} frustumCulled={false} renderOrder={2}>
+      <shaderMaterial ref={material} vertexShader={particleVertex} fragmentShader={particleFragment} uniforms={uniforms} blending={AdditiveBlending} depthWrite={false} transparent />
+    </points>
+  );
+}
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/**
+ * The landing prototype. It opens like the old landing page (the real STEV.LIU title sliding in,
+ * white on dark, over a thin line of light on the floor); on Continue the text fades out over dots
+ * in its letters, which then fly into Steven Universe's particle sphere as the camera walks in and
+ * rises. The sphere floats forever with fog in its centre. With reduced motion: no slide, and
+ * Continue switches straight to a still sphere.
+ */
+export default function ParticleSphere() {
+  const [data, setData] = useState<Float32Array | null>(null);
+  const [still] = useState(prefersReducedMotion);
+  const [letters, setLetters] = useState<Letters | null>(null);
+  const introRef = useRef<Intro>({ enteredAt: null });
+  // The pointer's recent drags: they pull the balls and nudge the camera. Off with reduced motion.
+  const swipes = useSwipes(!still);
+  const title = useRef<HTMLHeadingElement>(null);
+  const rest = useMemo(() => (data ? restPositions(data) : null), [data]);
+  const geometry = useMemo(() => (data && rest ? particleGeometry(data, rest, letters) : null), [data, rest, letters]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(PARTICLES_URL)
+      .then((r) => r.arrayBuffer())
+      .then((buffer) => {
+        if (!cancelled) setData(new Float32Array(buffer));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Continue: dots appear in the title's letters (exactly where the browser drew them), behind it; it fades out, then they fly.
+  const onContinue = () => {
+    if (!rest || !title.current) return;
+    const points = letterPoints([...title.current.children], rest.length / 3);
+    setLetters(pairWithSphere(rest, points, intro.hold, intro.spread));
+    introRef.current = { enteredAt: performance.now() };
+  };
+  const entered = letters !== null;
+
+  return (
+    <div className="absolute inset-0 touch-none" style={{ background }}>
+      <div className="absolute inset-0" aria-hidden>
+        <Canvas
+          dpr={sphereConfig.dpr}
+          camera={{ fov: cameraConfig.fov, near: 0.05, far: 100 }}
+          gl={{ antialias: true, powerPreference: "high-performance" }}
+          frameloop={still ? "demand" : "always"}
+        >
+          <color attach="background" args={[background]} />
+          <Framing swipes={swipes} still={still} introRef={introRef} />
+          <Floor />
+          <CentreFog still={still} introRef={introRef} />
+          {geometry && <Balls geometry={geometry} still={still} introRef={introRef} swipes={swipes} />}
+        </Canvas>
+      </div>
+
+      {/* The old landing page's title and its slide-in (components/landing), in white. */}
+      <div className="absolute inset-0 flex flex-col items-center justify-center px-6 font-sans text-white">
+        <h1 ref={title} className={`flex text-6xl font-bold transition-opacity duration-1000 ${entered ? "opacity-0" : ""}`}>
+          <span className={landing.slideIn}>STEV</span>
+          <span className={`${landing.slideIn} ml-2`}>.LIU</span>
+        </h1>
+        <div className={`${landing.choices} mt-12`}>
+          <button
+            type="button"
+            onClick={onContinue}
+            disabled={!rest || entered}
+            className={`flex h-12 min-w-52 items-center justify-center border-2 border-white px-6 text-base font-semibold text-white transition-[color,background-color,opacity] duration-300 hover:bg-white hover:text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white ${
+              entered ? "pointer-events-none opacity-0" : ""
+            }`}
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
