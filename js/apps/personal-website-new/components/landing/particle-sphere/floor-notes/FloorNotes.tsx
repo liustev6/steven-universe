@@ -5,7 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, ShaderMaterial, UnsignedByteType, type Mesh, type PlaneGeometry } from "three";
 import { useInputDevice } from "@/hooks/useInputDevice";
 import { f } from "../glsl-common";
-import { readingAmount, type Intro } from "../morph";
+import { clearAmount, readingAmount, type About, type Intro } from "../morph";
 import { sphereConfig } from "../sphere-config";
 import { notesLayout, screenShape } from "./layout";
 import { AREA, HEIGHT, loadNotesFont, paintNotes, WIDTH } from "./paint";
@@ -46,7 +46,7 @@ void main() {
  * the input changes (mouse ↔ touch). They appear with the reading light, as the camera's walk in
  * ends.
  */
-export default function FloorNotes({ still, introRef }: { still: boolean; introRef: RefObject<Intro> }) {
+export default function FloorNotes({ still, introRef, aboutRef }: { still: boolean; introRef: RefObject<Intro>; aboutRef: RefObject<About> }) {
   const gl = useThree((s) => s.gl);
   const invalidate = useThree((s) => s.invalidate);
   const shape = useThree((s) => screenShape(s.size.width, s.size.height));
@@ -80,10 +80,10 @@ export default function FloorNotes({ still, introRef }: { still: boolean; introR
     };
   }, [shape, input, gl, material, invalidate]);
 
-  // In with the reading light, at the end of the walk in.
+  // In with the reading light, at the end of the walk in; out as the scene clears for About.
   const mesh = useRef<Mesh<PlaneGeometry, ShaderMaterial>>(null);
   useFrame(() => {
-    if (mesh.current) mesh.current.material.uniforms.uAmount.value = readingAmount(introRef.current, still);
+    if (mesh.current) mesh.current.material.uniforms.uAmount.value = readingAmount(introRef.current, still) * (1 - clearAmount(aboutRef.current));
   });
 
   if (!texture) return null;

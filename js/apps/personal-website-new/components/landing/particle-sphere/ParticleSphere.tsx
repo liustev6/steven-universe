@@ -1,24 +1,26 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Vector2, Vector3, Vector4, type PerspectiveCamera, type ShaderMaterial } from "three";
 import Link from "next/link";
 import { sans as monitorSans } from "@/components/3d/building/common/fonts";
 import { useInputDevice } from "@/hooks/useInputDevice";
 import landing from "../Landing.module.css";
-import ScrollIndex from "../ScrollIndex";
+import AboutText from "../AboutText";
+import ScrollIndex, { type SectionId } from "../ScrollIndex";
 import CentreFog from "./CentreFog";
 import Floor from "./Floor";
 import FloorNotes from "./floor-notes/FloorNotes";
 import { notesText } from "./floor-notes/layout";
-import { introTime, walkProgress, type Intro } from "./morph";
+import { aboutSeconds, aboutTextAmount, atHome, introTime, stepAbout, walkProgress, type About, type Intro } from "./morph";
 import { sphereConfig } from "./sphere-config";
 import { particleFragment, particleVertex } from "./sphere-shaders";
-import { letterPoints, pairWithSphere } from "./text-points";
+import { letterPoints, pairWithSphere, pairWithText, paragraphPoints } from "./text-points";
+import { scrollHeight, useScrollTimeline } from "./use-scroll-timeline";
 import { SWIPE_LIFE, SWIPE_SAMPLES, useSwipes, type Swipe } from "./use-swipes";
 
-const { background, intro, parallax, camera: cameraConfig } = sphereConfig;
+const { background, intro, about, parallax, camera: cameraConfig } = sphereConfig;
 
 /** 2,500 balls exported from Blender, 5 floats each: x, y, z (cloud-local, Blender axes, Z up), diameter, twinkle phase. */
 const PARTICLES_URL = "/landing/sphere-particles.bin";
@@ -27,6 +29,21 @@ const FLOATS = 5;
 /** Where the landing page (/) leads: the sphere after the transition, and the 3D site. */
 export const HOME_25D_HREF = "/25d/home";
 const VIEW_3D_HREF = "/3d/home";
+/** The 2.5D site's sections that exist so far, in scrolling order (their scroll ranges: sphereConfig.pages). */
+const SCENE_SECTIONS: readonly SectionId[] = ["home", "about"];
+
+/**
+ * The page's hook into the scene's frames: `onFrame` first thing every frame (first in the scene,
+ * so everything else draws with what it sets), and `onDraw` handed the way to ask for a frame
+ * (with reduced motion the scene only draws when asked).
+ */
+function FrameHook({ onFrame, onDraw }: { onFrame: (delta: number) => void; onDraw: (draw: () => void) => void }) {
+  const draw = useThree((s) => s.invalidate);
+  useEffect(() => onDraw(() => draw()), [onDraw, draw]);
+  useFrame((_, delta) => onFrame(delta));
+  return null;
+}
+
 /** The intro long finished: the sphere formed, the camera walked in (an enteredAt far in the past). */
 const FORMED: Intro = { enteredAt: -1e6 };
 const NOT_ENTERED: Intro = { enteredAt: null };
@@ -45,7 +62,7 @@ const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
 /** Scratch vector for the camera's facing direction, reused every frame. */
 const forward = new Vector3();
 
-/** Each dot's home in the title (CSS px from the screen's centre) and when it leaves it. */
+/** Each dot's home in some text (CSS px from the screen's centre) and when it leaves for it, or from it. */
 type Letters = ReturnType<typeof pairWithSphere>;
 
 /** The particles' resting places on the sphere (cloud-local, Blender axes), from the exported file. */
@@ -56,8 +73,11 @@ function restPositions(data: Float32Array) {
   return position;
 }
 
-/** The balls: rest position, diameter, twinkle phase, shimmer direction, and (after Continue) letter home and delay. */
-function particleGeometry(data: Float32Array, rest: Float32Array, letters: Letters | null) {
+/**
+ * The balls: rest position, diameter, twinkle phase, shimmer direction, and (once known) their
+ * homes in the title (after Continue) and in the About text (when it's scrolled to), with delays.
+ */
+function particleGeometry(data: Float32Array, rest: Float32Array, letters: Letters | null, aboutHomes: Letters | null) {
   const n = rest.length / 3;
   const size = new Float32Array(n);
   const phase = new Float32Array(n);
@@ -74,6 +94,8 @@ function particleGeometry(data: Float32Array, rest: Float32Array, letters: Lette
   geometry.setAttribute("aJitter", new BufferAttribute(jitter, 3));
   geometry.setAttribute("aText", new BufferAttribute(letters?.home ?? new Float32Array(n * 2), 2));
   geometry.setAttribute("aDelay", new BufferAttribute(letters?.delay ?? new Float32Array(n), 1));
+  geometry.setAttribute("aAbout", new BufferAttribute(aboutHomes?.home ?? new Float32Array(n * 2), 2));
+  geometry.setAttribute("aAboutDelay", new BufferAttribute(aboutHomes?.delay ?? new Float32Array(n), 1));
   return geometry;
 }
 
@@ -139,8 +161,8 @@ function Framing({ swipes, still, introRef }: { swipes: RefObject<Swipe[]>; stil
   return null;
 }
 
-function Balls({ geometry, still, introRef, swipes }: { geometry: BufferGeometry; still: boolean; introRef: RefObject<Intro>; swipes: RefObject<Swipe[]> }) {
-  // A new geometry arrives when Continue gives the dots their letters; let the old one go.
+function Balls({ geometry, still, introRef, aboutRef, swipes }: { geometry: BufferGeometry; still: boolean; introRef: RefObject<Intro>; aboutRef: RefObject<About>; swipes: RefObject<Swipe[]> }) {
+  // A new geometry arrives when the dots get homes in some text; let the old one go.
   useEffect(() => () => geometry.dispose(), [geometry]);
   // With reduced motion the canvas only draws on demand: draw again when the dots change.
   const invalidate = useThree((s) => s.invalidate);
@@ -151,6 +173,7 @@ function Balls({ geometry, still, introRef, swipes }: { geometry: BufferGeometry
       uTime: { value: 0 },
       uPixelScale: { value: 1 },
       uIntroTime: { value: 0 },
+      uAboutTime: { value: 0 },
       uPerCssPx: { value: 0.001 },
       uTextDot: { value: 1 },
       uScreenCss: { value: new Vector2() },
@@ -168,6 +191,7 @@ function Balls({ geometry, still, introRef, swipes }: { geometry: BufferGeometry
     u.uTime.value = still ? 3 : clock.elapsedTime;
     u.uPixelScale.value = (size.height * viewport.dpr) / (2 * tanHalf);
     u.uIntroTime.value = introTime(introRef.current, still);
+    u.uAboutTime.value = aboutRef.current.t;
     u.uPerCssPx.value = (2 * depth * tanHalf) / size.height;
     u.uTextDot.value = intro.dotPx * viewport.dpr;
     u.uScreenCss.value.set(size.width, size.height);
@@ -199,6 +223,12 @@ function prefersReducedMotion() {
  * address becomes /25d/home (without leaving the page). Opened at /25d/home, the sphere is already
  * formed. Back from there returns to the title; forward, to the sphere. With reduced motion: no
  * slide, and the transition switches straight to a still sphere.
+ *
+ * On the 2.5D site the page scrolls through sphereConfig.pages: each page holds over its range,
+ * and between pages the transition follows the scroll (use-scroll-timeline.ts). The tab bar (and
+ * the keys) jump straight to a page instead, and the transition plays itself.
+ * Home → About clears the scene and sends the sphere's dots into the About text (see
+ * sphereConfig.about); back to Home rewinds it.
  */
 export default function ParticleSphere({ start }: { start: "landing" | "home" }) {
   const [data, setData] = useState<Float32Array | null>(null);
@@ -206,12 +236,20 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
   const [entered, setEntered] = useState(start === "home");
   const [letters, setLetters] = useState<Letters | null>(null);
   const introRef = useRef<Intro>(start === "home" ? FORMED : NOT_ENTERED);
+  // The 2.5D site's sections: the tab bar's current one, and Home ↔ About's clock and the dots' homes in the About text.
+  const [section, setSection] = useState<SectionId>("home");
+  const [aboutHomes, setAboutHomes] = useState<Letters | null>(null);
+  const aboutRef = useRef<About>(atHome());
+  const invalidate = useRef(() => {});
+  const aboutText = useRef<HTMLDivElement>(null);
+  // Where the scene is along SCENE_SECTIONS: 0 Home, 1 About, in between during the transition.
+  const position = useRef(0);
   // The pointer's recent drags: they pull the balls and nudge the camera. Off with reduced motion.
   const swipes = useSwipes(!still);
   const title = useRef<HTMLHeadingElement>(null);
   const input = useInputDevice();
   const rest = useMemo(() => (data ? restPositions(data) : null), [data]);
-  const geometry = useMemo(() => (data && rest ? particleGeometry(data, rest, letters) : null), [data, rest, letters]);
+  const geometry = useMemo(() => (data && rest ? particleGeometry(data, rest, letters, aboutHomes) : null), [data, rest, letters, aboutHomes]);
 
   useEffect(() => {
     let cancelled = false;
@@ -232,6 +270,10 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
       setEntered(home);
       setLetters(null);
       introRef.current = home ? FORMED : NOT_ENTERED;
+      setSection("home");
+      aboutRef.current = atHome();
+      position.current = 0;
+      window.scrollTo({ top: 0, behavior: "instant" });
     };
     window.addEventListener("popstate", onHistory);
     return () => window.removeEventListener("popstate", onHistory);
@@ -248,9 +290,66 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
     window.history.pushState(null, "", HOME_25D_HREF);
   };
 
+  // The dots' homes in the About text, measured once it's laid out (and again when the screen
+  // changes size), so they're ready before the scroll starts moving them.
+  useEffect(() => {
+    if (!entered || !rest) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (aboutText.current) setAboutHomes(pairWithText(rest, paragraphPoints(aboutText.current, rest.length / 3), about.start, about.spread));
+      });
+    };
+    void document.fonts.ready.then(measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+    };
+  }, [entered, rest]);
+
+  // Scrolling: inside a transition's zone, the scene follows the scroll; the tab bar switches halfway.
+  const onScroll = useCallback((at: number) => {
+    position.current = at;
+    aboutRef.current.target = Math.min(1, Math.max(0, at)) * aboutSeconds;
+    aboutRef.current.auto = false;
+    setSection(SCENE_SECTIONS[Math.round(Math.min(SCENE_SECTIONS.length - 1, at))]);
+    invalidate.current();
+  }, []);
+  // Jumping (a tab, a key): straight to that page, the scene playing its way there.
+  const onJump = useCallback((index: number) => {
+    position.current = index;
+    aboutRef.current.target = index >= 1 ? aboutSeconds : 0;
+    aboutRef.current.auto = true;
+    setSection(SCENE_SECTIONS[index]);
+    invalidate.current();
+  }, []);
+  const jumpTo = useScrollTimeline(entered, sphereConfig.pages, position, onScroll, onJump);
+  // Every frame: Home ↔ About moves on (see stepAbout), and the About text fades with it.
+  const onFrame = useCallback(
+    (delta: number) => {
+      stepAbout(aboutRef.current, Math.min(delta, 0.1), still);
+      if (aboutText.current) aboutText.current.style.opacity = String(aboutTextAmount(aboutRef.current));
+    },
+    [still],
+  );
+  const onDraw = useCallback((draw: () => void) => {
+    invalidate.current = draw;
+  }, []);
+  const onSelect = (id: SectionId) => {
+    const index = SCENE_SECTIONS.indexOf(id);
+    if (index >= 0) jumpTo(index);
+    else setSection(id); // Work, Gallery and Misc aren't built yet: choosing one only moves the tab bar's loop
+  };
+  const onAbout = section === "about";
+
   return (
-    <div className="absolute inset-0 touch-none" style={{ background }}>
-      <div className="absolute inset-0" aria-hidden>
+    // The page itself scrolls (on the 2.5D site), with the browser's scrollbar on the right: an
+    // empty page as tall as sphereConfig.pages needs, under everything else, which stays put (fixed).
+    <div className={landing.scrollPage} style={{ background }}>
+      <div aria-hidden style={{ height: `${entered ? scrollHeight(sphereConfig.pages) : 100}dvh` }} />
+      <div className={`fixed inset-0 ${entered ? "touch-pan-y" : "touch-none"}`} aria-hidden>
         <Canvas
           dpr={sphereConfig.dpr}
           camera={{ fov: cameraConfig.fov, near: 0.05, far: 100 }}
@@ -258,16 +357,17 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
           frameloop={still ? "demand" : "always"}
         >
           <color attach="background" args={[background]} />
+          <FrameHook onFrame={onFrame} onDraw={onDraw} />
           <Framing swipes={swipes} still={still} introRef={introRef} />
-          <Floor still={still} introRef={introRef} />
-          <FloorNotes still={still} introRef={introRef} />
-          <CentreFog still={still} introRef={introRef} />
-          {geometry && <Balls geometry={geometry} still={still} introRef={introRef} swipes={swipes} />}
+          <Floor still={still} introRef={introRef} aboutRef={aboutRef} />
+          <FloorNotes still={still} introRef={introRef} aboutRef={aboutRef} />
+          <CentreFog still={still} introRef={introRef} aboutRef={aboutRef} />
+          {geometry && <Balls geometry={geometry} still={still} introRef={introRef} aboutRef={aboutRef} swipes={swipes} />}
         </Canvas>
       </div>
 
       {/* The title's slide-in (Landing.module.css), then the two choices; both fade out on the way in. */}
-      <div className={`absolute inset-0 flex flex-col items-center justify-center px-6 font-sans text-white ${entered ? "pointer-events-none" : ""}`} aria-hidden={entered}>
+      <div className={`fixed inset-0 flex flex-col items-center justify-center px-6 font-sans text-white ${entered ? "pointer-events-none" : ""}`} aria-hidden={entered}>
         <h1 ref={title} className={`flex text-6xl font-bold transition-opacity duration-1000 ${entered ? "opacity-0" : ""}`}>
           <span className={landing.slideIn}>STEV</span>
           <span className={`${landing.slideIn} ml-2`}>.LIU</span>
@@ -285,10 +385,12 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
         </nav>
       </div>
 
+      {/* The About text: always laid out (the dots aim at its words), shown once they've landed. */}
+      <AboutText ref={aboutText} shown={onAbout} />
       {/* The 2.5D site's section index, top centre, once the camera has walked in. */}
-      <ScrollIndex visible={entered} />
+      <ScrollIndex visible={entered} current={section} onSelect={onSelect} />
       {/* The floor notes, for screen readers (on screen they're painted on the floor). */}
-      {entered && <p className="sr-only">{notesText(input)}</p>}
+      {entered && !onAbout && <p className="sr-only">{notesText(input)}</p>}
     </div>
   );
 }

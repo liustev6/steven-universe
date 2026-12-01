@@ -47,6 +47,34 @@ export const sphereConfig = {
   },
 
   /**
+   * The 2.5D site's scroll: each page holds over its range (vh of scroll), and between two pages is
+   * their transition, following the scroll (halfway through the gap, halfway through the
+   * transition). Choosing a tab jumps straight to its page and plays the transition instead.
+   */
+  pages: [
+    [0, 100], // Home
+    [200, 300], // About
+  ] as [number, number][],
+
+  /**
+   * Home → About, the intro the other way round, on a timeline of seconds (the scroll moves along
+   * it; a jump plays it): the scene clears (the floor's light, the floor itself, the fog and the
+   * notes fade into the dark) over `clear`; then the sphere's dots fly into the About text, its top
+   * lines first, and as they land the real text fades in and they fade out.
+   */
+  about: {
+    clear: 0.8,
+    /** The dots leave the sphere from this long after, within this much more (the top lines first), */
+    start: 0.25,
+    spread: 1.0,
+    /** fly this long to their words, */
+    flight: 1.3,
+    /** and the text fades in from this long after, over this long (the dots fade out as it does). */
+    textIn: 2.3,
+    textFade: 0.7,
+  },
+
+  /**
    * Dragging across the sphere: balls near the pointer's path are carried with it, harder the
    * faster it moves, stretching into long strands, then glide slowly back.
    */

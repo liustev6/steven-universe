@@ -5,7 +5,7 @@ import { createPortal, useFrame, useThree } from "@react-three/fiber";
 import { useFBO } from "@react-three/drei";
 import { AdditiveBlending, HalfFloatType, Matrix4, Scene, Vector2, type ShaderMaterial } from "three";
 import { f, PERLIN, TO_SRGB, vec3 } from "./glsl-common";
-import { morphProgress, type Intro } from "./morph";
+import { clearAmount, morphProgress, type About, type Intro } from "./morph";
 import { sphereConfig } from "./sphere-config";
 
 const { fog } = sphereConfig;
@@ -111,9 +111,10 @@ void main() {
 /**
  * The white fog in the sphere's centre, a cheap take on Blender's volume: marched at a quarter of
  * the resolution (like EEVEE's 4 px volume tiles), then blurred up onto the screen. It fades in
- * over the second half of the intro, as the sphere forms; before that it isn't marched at all.
+ * over the second half of the intro, as the sphere forms (before that it isn't marched at all), and
+ * out again as the scene clears for About.
  */
-export default function CentreFog({ still, introRef }: { still: boolean; introRef: RefObject<Intro> }) {
+export default function CentreFog({ still, introRef, aboutRef }: { still: boolean; introRef: RefObject<Intro>; aboutRef: RefObject<About> }) {
   const size = useThree((s) => s.size);
   const dpr = useThree((s) => s.viewport.dpr);
   const width = Math.max(1, Math.round((size.width * dpr) / DOWNSCALE));
@@ -132,7 +133,7 @@ export default function CentreFog({ still, introRef }: { still: boolean; introRe
   useFrame(({ gl, camera, clock }) => {
     if (!march.current || !composite.current) return;
     const m = morphProgress(introRef.current, still);
-    const amount = m <= 0.4 ? 0 : (m - 0.4) / 0.6;
+    const amount = (m <= 0.4 ? 0 : (m - 0.4) / 0.6) * (1 - clearAmount(aboutRef.current));
     composite.current.uniforms.uAmount.value = amount * amount * (3 - 2 * amount);
     composite.current.visible = amount > 0;
     if (amount <= 0) return;

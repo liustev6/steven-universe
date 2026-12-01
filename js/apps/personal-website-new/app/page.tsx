@@ -6,7 +6,7 @@ import ParticleSphere from "@/components/landing/particle-sphere/ParticleSphere"
  */
 export default function LandingPage() {
   return (
-    <main className="relative h-dvh w-full overflow-hidden">
+    <main className="relative w-full">
       <ParticleSphere start="landing" />
     </main>
   );

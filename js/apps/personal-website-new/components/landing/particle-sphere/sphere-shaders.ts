@@ -2,7 +2,7 @@ import { f, ROTATE, SIMPLEX, TO_SRGB, vec3 } from "./glsl-common";
 import { sphereConfig } from "./sphere-config";
 import { SWIPE_LIFE, SWIPE_SAMPLES } from "./use-swipes";
 
-const { ballScale, loopSeconds, light, intro, swipe } = sphereConfig;
+const { ballScale, loopSeconds, light, intro, about, swipe } = sphereConfig;
 
 /** The cloud as exported from Blender: cloud-local units → metres (a 1 m sphere), and its radius in those units. */
 const CLOUD_SCALE = 0.3489655554294586;
@@ -62,11 +62,15 @@ const sweepLines = SWEEPS.map(({ speed, start, offset }, i) => {
  * the fading text, and after its delay flies to its place in the (already moving) sphere. Once
  * there, swipes push it: each recent pointer movement near it (uSwipe: where, and the push;
  * uSwipeAge: how long ago) sets its spring ringing, and it's shifted on screen by the sum.
+ * Home → About (uAboutTime, seconds since the scroll; rewinding to go back): after its own delay
+ * it leaves the sphere for its spot in the About text (aAbout, CSS px from the screen's centre),
+ * arcing toward the viewer, and fades as the real text fades in over it.
  */
 export const particleVertex = /* glsl */ `
 uniform float uTime;
 uniform float uPixelScale;
 uniform float uIntroTime;
+uniform float uAboutTime;  // seconds into Home → About
 uniform float uPerCssPx;
 uniform float uTextDot;
 uniform vec2 uScreenCss;
@@ -77,6 +81,8 @@ attribute float aPhase;
 attribute vec3 aJitter;
 attribute vec2 aText;
 attribute float aDelay;
+attribute vec2 aAbout;
+attribute float aAboutDelay;
 varying float vBright;
 
 const float TAU = 6.283185307;
@@ -118,7 +124,13 @@ void main() {
   vec3 letter = vec3(aText * uPerCssPx, centre.z);
   float appear = smoothstep(0.0, ${f(APPEAR)}, uIntroTime);
   float k = smoothstep(aDelay, aDelay + ${f(intro.flight)}, uIntroTime);
-  vec4 view = vec4(mix(letter, onSphere.xyz, k) + vec3(0.0, 0.0, ${f(ARC)} * sin(PI * k)), 1.0);
+  vec3 home = mix(letter, onSphere.xyz, k) + vec3(0.0, 0.0, ${f(ARC)} * sin(PI * k));
+
+  // Home → About: the same, the other way and into the About text.
+  float ka = smoothstep(aAboutDelay, aAboutDelay + ${f(about.flight)}, uAboutTime);
+  vec3 word = vec3(aAbout * uPerCssPx, centre.z);
+  vec4 view = vec4(mix(home, word, ka) + vec3(0.0, 0.0, ${f(ARC)} * sin(PI * ka)), 1.0);
+  float textIn = smoothstep(${f(about.textIn)}, ${f(about.textIn + about.textFade)}, uAboutTime);
 
   float lightLoop = uTime / ${f(light.loopSeconds)};
   float total = 0.0;
@@ -126,10 +138,10 @@ void main() {
   float level = total * ${f(light.lit)} + ${f(light.unlit)};
   float twinkle = 1.0 + ${f(TWINKLE)} * sin(aPhase * 7.0 + lightLoop * TAU * 5.0);
   float depth = mix(${f(DEPTH[0])}, ${f(DEPTH[1])}, smoothstep(-1.0, 1.0, rel.z / ${f(CLOUD_RADIUS * CLOUD_SCALE)}));
-  vBright = mix(appear, level * twinkle * depth, k);
+  vBright = mix(mix(appear, level * twinkle * depth, k), 1.0 - textIn, ka);
 
   gl_Position = projectionMatrix * view;
-  gl_PointSize = mix(uTextDot, aSize * ${f(ballScale * CLOUD_SCALE)} * uPixelScale / -view.z, k);
+  gl_PointSize = mix(mix(uTextDot, aSize * ${f(ballScale * CLOUD_SCALE)} * uPixelScale / -view.z, k), uTextDot, ka);
 
   // Swipes: where this ball is on screen (CSS px from the centre, y up), and each recent pointer
   // movement's pull on it, through the spring: carried along the drag, then gliding back.
@@ -143,7 +155,7 @@ void main() {
     float spring = exp(${f(-swipe.damping * omega)} * age) * sin(${f(omegaD)} * age) / ${f(omegaD)};
     shove += uSwipe[i].zw * reach * spring;
   }
-  shove *= ${f(swipe.gain)} * k;  // only once in the sphere
+  shove *= ${f(swipe.gain)} * k * (1.0 - ka);  // only while in the sphere
   float far = length(shove);
   if (far > ${f(swipe.maxPx)}) shove *= ${f(swipe.maxPx)} / far;
   gl_Position.xy += shove / (0.5 * uScreenCss) * gl_Position.w;

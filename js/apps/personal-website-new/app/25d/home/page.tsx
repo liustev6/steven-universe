@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "2.5D | Hongyuan (Steven) Liu" };
  */
 export default function TwoAndHalfDHome() {
   return (
-    <main className="relative h-dvh w-full overflow-hidden">
+    <main className="relative w-full">
       <ParticleSphere start="home" />
     </main>
   );

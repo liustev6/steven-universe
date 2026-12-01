@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 /** The 2.5D site's sections, in scrolling order. */
 export const SECTIONS = [
@@ -103,11 +103,10 @@ const smooth = (e0: number, e1: number, x: number) => {
  * The 2.5D site's section index, centred at the top of the page (whatever else sits up there),
  * full size from 1024 px wide and compact below (phones either way up, small tablets):
  * the words in a row in grey (soft white on hover), and the current one in that soft white with a
- * loop of flowing dots round it (see LOOP). For now choosing one only marks it current; once the
- * page scrolls, scrolling will set the current section and choosing one will scroll to it.
+ * loop of flowing dots round it (see LOOP). The page says which is current (scrolling moves it),
+ * and choosing one asks the page to go there.
  */
-export default function ScrollIndex({ visible }: { visible: boolean }) {
-  const [current, setCurrent] = useState<SectionId>("home");
+export default function ScrollIndex({ visible, current, onSelect }: { visible: boolean; current: SectionId; onSelect: (id: SectionId) => void }) {
   const items = useRef<(HTMLButtonElement | null)[]>([]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const chosen = useRef({ index: 0, at: 0 });
@@ -187,7 +186,7 @@ export default function ScrollIndex({ visible }: { visible: boolean }) {
                 type="button"
                 aria-current={current === id ? "true" : undefined}
                 tabIndex={visible ? undefined : -1}
-                onClick={() => setCurrent(id)}
+                onClick={() => onSelect(id)}
                 className={`cursor-pointer rounded-md px-2 py-2 text-[13px] font-semibold tracking-wide transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-white/70 lg:px-3 lg:text-base ${
                   current === id ? "text-white/85" : "text-white/50 hover:text-white/85"
                 }`}
