@@ -14,7 +14,7 @@ const CURSOR_CLICK =
 
 export type Point = readonly [x: number, z: number];
 export type Note =
-  | { kind: "text"; text: string; at: Point; size: number; align: "left" | "center"; /** degrees, clockwise as seen from the viewer */ rotate?: number; bold?: boolean }
+  | { kind: "text"; text: string; at: Point; size: number; align: "left" | "center"; /** degrees, clockwise as seen from the viewer */ rotate?: number }
   | { kind: "icon"; path: string; at: Point; size: number }
   /** A hand-drawn stroke from → via → to (a smooth curve), with an arrowhead at `to`. */
   | { kind: "arrow"; from: Point; via: Point; to: Point; width: number };
@@ -56,7 +56,7 @@ export function notesLayout(shape: Shape, input: Input): Note[] {
       { kind: "text", text: w.hold, at: [-1.54, 0.67], size: 0.09, align: "left", rotate: -3 },
       { kind: "icon", path: w.twiceIcon, at: [-1.66, 0.78], size: 0.11 },
       { kind: "text", text: w.twice, at: [-1.54, 0.82], size: 0.09, align: "left", rotate: -3 },
-      { kind: "text", text: w.more, at: [1.2, 0.6], size: 0.09, align: "center", rotate: -3, bold: true },
+      { kind: "text", text: w.more, at: [1.2, 0.6], size: 0.09, align: "center", rotate: -3 },
       { kind: "arrow", from: [1.2, 0.65], via: [1.21, 0.72], to: [1.2, 0.8], width: 0.013 },
     ];
   }
@@ -71,7 +71,7 @@ export function notesLayout(shape: Shape, input: Input): Note[] {
       { kind: "text", text: w.hold, at: [-0.98 + l, 0.71], size: 0.075, align: "left", rotate: -3 },
       { kind: "icon", path: w.twiceIcon, at: [-1.07 + l, 0.8], size: 0.09 },
       { kind: "text", text: w.twice, at: [-0.98 + l, 0.835], size: 0.075, align: "left", rotate: -3 },
-      { kind: "text", text: w.more, at: [0.62 + r, 0.66], size: 0.075, align: "center", rotate: -3, bold: true },
+      { kind: "text", text: w.more, at: [0.62 + r, 0.66], size: 0.075, align: "center", rotate: -3 },
       { kind: "arrow", from: [0.62 + r, 0.7], via: [0.625 + r, 0.76], to: [0.62 + r, 0.82], width: 0.011 },
     ];
   }
@@ -83,7 +83,7 @@ export function notesLayout(shape: Shape, input: Input): Note[] {
     { kind: "text", text: w.hold, at: [-0.43, 0.725], size: 0.062, align: "left", rotate: -3 },
     { kind: "icon", path: w.twiceIcon, at: [-0.5, 0.81], size: 0.07 },
     { kind: "text", text: w.twice, at: [-0.43, 0.835], size: 0.062, align: "left", rotate: -3 },
-    { kind: "text", text: w.more, at: [-0.06, 0.98], size: 0.062, align: "center", bold: true },
+    { kind: "text", text: w.more, at: [-0.06, 0.98], size: 0.062, align: "center" },
     { kind: "arrow", from: [0.3, 0.915], via: [0.303, 0.953], to: [0.3, 0.99], width: 0.009 },
   ];
 }

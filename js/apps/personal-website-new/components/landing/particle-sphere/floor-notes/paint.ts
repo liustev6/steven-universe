@@ -16,8 +16,6 @@ const PX_PER_M = 512;
 const SPREAD = 12;
 /** A marker's lean. */
 const SLANT = -0.12;
-/** Bold text (the font has one weight): its letters traced with a stroke this share of the size wide. */
-const BOLD = 0.05;
 
 export const WIDTH = (AREA.x[1] - AREA.x[0]) * PX_PER_M;
 export const HEIGHT = (AREA.z[1] - AREA.z[0]) * PX_PER_M;
@@ -48,10 +46,6 @@ export function paintNotes(notes: readonly Note[]): Uint8Array {
       ctx.rotate(((note.rotate ?? 0) * Math.PI) / 180);
       ctx.transform(1, 0, SLANT, 1, 0, 0);
       ctx.fillText(note.text, 0, 0);
-      if (note.bold) {
-        ctx.lineWidth = note.size * PX_PER_M * BOLD;
-        ctx.strokeText(note.text, 0, 0);
-      }
     } else if (note.kind === "icon") {
       const [x, y] = px(note.at);
       const size = note.size * PX_PER_M;
