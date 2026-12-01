@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { stageHeight } from "./stage";
 
 /** After a jump, the page's own scroll isn't the visitor's until it's been still this long (ms). */
 const SETTLE_MS = 160;
@@ -20,6 +21,14 @@ export function pagePosition(pages: Pages, scrollVh: number) {
   return pages.length - 1;
 }
 
+/**
+ * The pages with page `index` made `extraVh` longer (content of its own to scroll through first,
+ * taller than the screen), and every page after it moved along by as much.
+ */
+export function stretchPage(pages: Pages, index: number, extraVh: number): [number, number][] {
+  return pages.map(([from, to], i) => (i < index ? [from, to] : i === index ? [from, to + extraVh] : [from + extraVh, to + extraVh]));
+}
+
 /** The page's full height (vh): its last page's range, plus the screen showing it. */
 export const scrollHeight = (pages: Pages) => pages[pages.length - 1][1] + 100;
 
@@ -31,27 +40,38 @@ function settle(settling: Settling) {
 }
 
 /** Jump the scroll to the start of page `index`, without that counting as the visitor's scroll. */
-function jump(pages: Pages, settling: Settling, index: number) {
+function jump(pages: Pages, settling: Settling, stage: RefObject<HTMLElement | null>, index: number) {
   settle(settling);
-  window.scrollTo({ top: (pages[index][0] / 100) * window.innerHeight, behavior: "instant" });
+  window.scrollTo({ top: (pages[index][0] / 100) * stageHeight(stage.current), behavior: "instant" });
 }
 
 /**
  * The 2.5D site's scroll as a timeline (sphereConfig.pages): while enabled, `onScroll` is told the
  * page position (see pagePosition) whenever the visitor scrolls. Keys (↓ / Page Down / Space,
  * ↑ / Page Up) and the returned `jumpTo` go straight to a page instead, calling `onJump` with its
- * index, so the scene can play its way there.
+ * index, so the scene can play its way there. A vh of scroll is a hundredth of the stage's
+ * steady height (see stage.ts), not the window's, which changes as a phone's bars slide.
  */
-export function useScrollTimeline(enabled: boolean, pages: Pages, current: RefObject<number>, onScroll: (position: number) => void, onJump: (index: number) => void) {
+export function useScrollTimeline(
+  enabled: boolean,
+  pages: Pages,
+  stage: RefObject<HTMLElement | null>,
+  current: RefObject<number>,
+  onScroll: (position: number) => void,
+  onJump: (index: number) => void,
+) {
   const settling = useRef({ on: false, timer: 0 });
+
+  // Start at the first page, whatever the browser remembered (the scene starts there).
+  useEffect(() => {
+    if (enabled) jump([[0, 0]], settling, stage, 0);
+  }, [enabled, stage]);
 
   useEffect(() => {
     if (!enabled) return;
-    // Start at the first page, whatever the browser remembered (the scene starts there).
-    jump(pages, settling, 0);
     const scrolled = () => {
       if (settling.current.on) return settle(settling);
-      onScroll(pagePosition(pages, (window.scrollY / window.innerHeight) * 100));
+      onScroll(pagePosition(pages, (window.scrollY / stageHeight(stage.current)) * 100));
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest("input, textarea, button, a, [contenteditable]")) return;
@@ -59,7 +79,7 @@ export function useScrollTimeline(enabled: boolean, pages: Pages, current: RefOb
       const next = Math.round(current.current) + step;
       if (!step || next < 0 || next >= pages.length) return;
       e.preventDefault();
-      jump(pages, settling, next);
+      jump(pages, settling, stage, next);
       onJump(next);
     };
     window.addEventListener("scroll", scrolled, { passive: true });
@@ -68,13 +88,13 @@ export function useScrollTimeline(enabled: boolean, pages: Pages, current: RefOb
       window.removeEventListener("scroll", scrolled);
       window.removeEventListener("keydown", onKey);
     };
-  }, [enabled, pages, current, onScroll, onJump]);
+  }, [enabled, pages, stage, current, onScroll, onJump]);
 
   return useCallback(
     (index: number) => {
-      jump(pages, settling, index);
+      jump(pages, settling, stage, index);
       onJump(index);
     },
-    [pages, onJump],
+    [pages, stage, onJump],
   );
 }

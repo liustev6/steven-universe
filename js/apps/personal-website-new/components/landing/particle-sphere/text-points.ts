@@ -2,13 +2,17 @@
  * Points spread evenly over real, on-screen text, so dots can land exactly on the letters the
  * browser drew: the text is redrawn on a hidden canvas where and how the page shows it (its font,
  * size, weight, letter spacing and position, read from the page), and `count` points are picked
- * from the canvas's filled pixels. Returned in CSS px from the screen's centre, y up. Browser only.
+ * from the canvas's filled pixels. Returned in CSS px from `centre` (the stage's: see stage.ts), y
+ * up. Browser only.
  */
+
+/** A point on the page, in CSS px from the window's top left. */
+export type Centre = { x: number; y: number };
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
 /** Redraws text with `draw` on a canvas covering `box` (CSS px, `resolution` canvas px each), then picks `count` points from the ink. */
-function sampleInk(box: Box, count: number, resolution: number, draw: (ctx: CanvasRenderingContext2D, left: number, top: number) => void) {
+function sampleInk(box: Box, count: number, resolution: number, centre: Centre, draw: (ctx: CanvasRenderingContext2D, left: number, top: number) => void) {
   const pad = 8;
   const left = box.left - pad;
   const top = box.top - pad;
@@ -48,8 +52,8 @@ function sampleInk(box: Box, count: number, resolution: number, draw: (ctx: Canv
     const c = order[i % n];
     const x = left + (cells[c * 2] + (Math.random() - 0.5) * step * 0.6) / resolution;
     const y = top + (cells[c * 2 + 1] + (Math.random() - 0.5) * step * 0.6) / resolution;
-    points[i * 2] = x - window.innerWidth / 2;
-    points[i * 2 + 1] = window.innerHeight / 2 - y;
+    points[i * 2] = x - centre.x;
+    points[i * 2 + 1] = centre.y - y;
   }
   return points;
 }
@@ -67,7 +71,7 @@ function applyFont(ctx: CanvasRenderingContext2D, el: Element, resolution: numbe
  * Points over single-line text elements (e.g. the title's "STEV" and ".LIU"), each redrawn at its
  * box, on the baseline CSS gives it in its line box.
  */
-export function letterPoints(elements: readonly Element[], count: number, resolution = 3): Float32Array {
+export function letterPoints(elements: readonly Element[], count: number, centre: Centre, resolution = 3): Float32Array {
   const rects = elements.map((el) => el.getBoundingClientRect());
   const box = {
     left: Math.min(...rects.map((r) => r.left)),
@@ -75,7 +79,7 @@ export function letterPoints(elements: readonly Element[], count: number, resolu
     right: Math.max(...rects.map((r) => r.right)),
     bottom: Math.max(...rects.map((r) => r.bottom)),
   };
-  return sampleInk(box, count, resolution, (ctx, left, top) => {
+  return sampleInk(box, count, resolution, centre, (ctx, left, top) => {
     elements.forEach((el, i) => {
       const { style, fontSize } = applyFont(ctx, el, resolution);
       const text = el.textContent ?? "";
@@ -91,11 +95,13 @@ export function letterPoints(elements: readonly Element[], count: number, resolu
 
 /**
  * Points over all the text inside `root`, however it wraps: each word is redrawn where the browser
- * put it (found with a Range), in its own element's font (so bold and italic words stay so).
+ * put it (found with a Range), in its own element's font (so bold and italic words stay so); and
+ * any images in it (a signature), drawn where they are, their opaque parts counting as ink. Load
+ * the images first (img.decode()).
  */
-export function paragraphPoints(root: Element, count: number, resolution = 2): Float32Array {
+export function paragraphPoints(root: Element, count: number, centre: Centre, resolution = 2): Float32Array {
   const r = root.getBoundingClientRect();
-  return sampleInk({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }, count, resolution, (ctx, left, top) => {
+  return sampleInk({ left: r.left, top: r.top, right: r.right, bottom: r.bottom }, count, resolution, centre, (ctx, left, top) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
     for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
@@ -110,6 +116,10 @@ export function paragraphPoints(root: Element, count: number, resolution = 2): F
         const ascent = ctx.measureText(match[0]).fontBoundingBoxAscent;
         ctx.fillText(match[0], (word.left - left) * resolution, (word.top - top) * resolution + ascent);
       }
+    }
+    for (const img of root.querySelectorAll("img")) {
+      const box = img.getBoundingClientRect();
+      if (img.complete && box.width > 0) ctx.drawImage(img, (box.left - left) * resolution, (box.top - top) * resolution, box.width * resolution, box.height * resolution);
     }
   });
 }

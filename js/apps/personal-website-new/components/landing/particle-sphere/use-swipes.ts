@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { sphereConfig } from "./sphere-config";
+import { stageCentre } from "./stage";
 
 const { swipe } = sphereConfig;
 
@@ -14,7 +15,7 @@ const MERGE_MS = 16;
 const SPEED_REF = 1000;
 
 /**
- * One pointer movement: where (CSS px from the screen's centre, y up), the push it gives (px:
+ * One pointer movement: where (CSS px from the stage's centre, y up), the push it gives (px:
  * velocity × time × speed / SPEED_REF, so faster swipes push harder), and when (seconds).
  */
 export type Swipe = { x: number; y: number; px: number; py: number; t: number };
@@ -23,14 +24,16 @@ export type Swipe = { x: number; y: number; px: number; py: number; t: number };
  * The pointer's recent movements over the page (mouse, pen or touch), newest last, at most
  * `SWIPE_SAMPLES`. Read it each frame; it's kept in a ref, not state, so moving doesn't re-render.
  */
-export function useSwipes(enabled: boolean) {
+export function useSwipes(enabled: boolean, stage: RefObject<HTMLElement | null>) {
   const swipes = useRef<Swipe[]>([]);
   useEffect(() => {
     if (!enabled) return;
     let last: { x: number; y: number; t: number } | null = null;
     const move = (e: PointerEvent) => {
-      const x = e.clientX - window.innerWidth / 2;
-      const y = window.innerHeight / 2 - e.clientY;
+      if (!stage.current) return;
+      const centre = stageCentre(stage.current);
+      const x = e.clientX - centre.x;
+      const y = centre.y - e.clientY;
       const t = e.timeStamp / 1000;
       if (last && t > last.t) {
         const dt = Math.max(t - last.t, 0.001);
@@ -66,6 +69,6 @@ export function useSwipes(enabled: boolean) {
       window.removeEventListener("pointerleave", leave);
       window.removeEventListener("pointerup", leave);
     };
-  }, [enabled]);
+  }, [enabled, stage]);
   return swipes;
 }

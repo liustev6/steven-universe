@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type RootState } from "@react-three/fiber";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Vector2, Vector3, Vector4, type PerspectiveCamera, type ShaderMaterial } from "three";
 import Link from "next/link";
 import { sans as monitorSans } from "@/components/3d/building/common/fonts";
@@ -17,7 +17,8 @@ import { aboutSeconds, aboutTextAmount, atHome, introTime, stepAbout, walkProgre
 import { sphereConfig } from "./sphere-config";
 import { particleFragment, particleVertex } from "./sphere-shaders";
 import { letterPoints, pairWithSphere, pairWithText, paragraphPoints } from "./text-points";
-import { scrollHeight, useScrollTimeline } from "./use-scroll-timeline";
+import { STAGE, stageCentre, stageHeight } from "./stage";
+import { scrollHeight, stretchPage, useScrollTimeline } from "./use-scroll-timeline";
 import { SWIPE_LIFE, SWIPE_SAMPLES, useSwipes, type Swipe } from "./use-swipes";
 
 const { background, intro, about, parallax, camera: cameraConfig } = sphereConfig;
@@ -37,10 +38,10 @@ const SCENE_SECTIONS: readonly SectionId[] = ["home", "about"];
  * so everything else draws with what it sets), and `onDraw` handed the way to ask for a frame
  * (with reduced motion the scene only draws when asked).
  */
-function FrameHook({ onFrame, onDraw }: { onFrame: (delta: number) => void; onDraw: (draw: () => void) => void }) {
+function FrameHook({ onFrame, onDraw }: { onFrame: (delta: number, state: RootState) => void; onDraw: (draw: () => void) => void }) {
   const draw = useThree((s) => s.invalidate);
   useEffect(() => onDraw(() => draw()), [onDraw, draw]);
-  useFrame((_, delta) => onFrame(delta));
+  useFrame((state, delta) => onFrame(delta, state));
   return null;
 }
 
@@ -59,8 +60,13 @@ const button =
 const NUDGE = { window: 0.6, decay: 5, stiffness: 18, damping: 7 };
 
 const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
-/** Scratch vector for the camera's facing direction, reused every frame. */
+/** Scratch vectors, reused every frame: the camera's facing direction, and its right. */
 const forward = new Vector3();
+const right = new Vector3();
+const edge = new Vector3();
+
+/** A touch that starts this close to the sphere (its on-screen radius times this) drags it, rather than scrolling the page. */
+const GRAB = 1.1;
 
 /** Each dot's home in some text (CSS px from the screen's centre) and when it leaves for it, or from it. */
 type Letters = ReturnType<typeof pairWithSphere>;
@@ -224,7 +230,8 @@ function prefersReducedMotion() {
  * formed. Back from there returns to the title; forward, to the sphere. With reduced motion: no
  * slide, and the transition switches straight to a still sphere.
  *
- * On the 2.5D site the page scrolls through sphereConfig.pages: each page holds over its range,
+ * On the 2.5D site the page scrolls through sphereConfig.pages (About's made longer by however
+ * much of its text doesn't fit the screen, read first): each page holds over its range,
  * and between pages the transition follows the scroll (use-scroll-timeline.ts). The tab bar (and
  * the keys) jump straight to a page instead, and the transition plays itself.
  * Home → About clears the scene and sends the sphere's dots into the About text (see
@@ -239,13 +246,21 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
   // The 2.5D site's sections: the tab bar's current one, and Home ↔ About's clock and the dots' homes in the About text.
   const [section, setSection] = useState<SectionId>("home");
   const [aboutHomes, setAboutHomes] = useState<Letters | null>(null);
+  // How much taller the About text is than its window (vh of the stage; 0 when it fits): About's
+  // range gets that much longer, to read it all, before its 100lvh hold.
+  const [aboutOverflow, setAboutOverflow] = useState(0);
+  const pages = useMemo(() => stretchPage(sphereConfig.pages, 1, aboutOverflow), [aboutOverflow]);
   const aboutRef = useRef<About>(atHome());
   const invalidate = useRef(() => {});
   const aboutText = useRef<HTMLDivElement>(null);
+  const aboutWindow = useRef<HTMLDivElement>(null);
   // Where the scene is along SCENE_SECTIONS: 0 Home, 1 About, in between during the transition.
   const position = useRef(0);
+  // The stage (see stage.ts), and where the sphere is on it (CSS px from its top left, and radius).
+  const stage = useRef<HTMLDivElement>(null);
+  const sphereOnScreen = useRef({ x: 0, y: 0, r: 0 });
   // The pointer's recent drags: they pull the balls and nudge the camera. Off with reduced motion.
-  const swipes = useSwipes(!still);
+  const swipes = useSwipes(!still, stage);
   const title = useRef<HTMLHeadingElement>(null);
   const input = useInputDevice();
   const rest = useMemo(() => (data ? restPositions(data) : null), [data]);
@@ -282,7 +297,8 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
   // View in 2.5D: dots appear in the title's letters (exactly where the browser drew them), behind it; it fades out, then they fly.
   const onView25d = () => {
     if (!rest || !title.current) return;
-    const points = letterPoints([...title.current.children], rest.length / 3);
+    if (!stage.current) return;
+    const points = letterPoints([...title.current.children], rest.length / 3, stageCentre(stage.current));
     setLetters(pairWithSphere(rest, points, intro.hold, intro.spread));
     setEntered(true);
     introRef.current = { enteredAt: performance.now() };
@@ -290,18 +306,27 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
     window.history.pushState(null, "", HOME_25D_HREF);
   };
 
-  // The dots' homes in the About text, measured once it's laid out (and again when the screen
-  // changes size), so they're ready before the scroll starts moving them.
+  // The dots' homes in the About text, measured once it's laid out (and again when the stage
+  // changes size: a turned phone, a resized window; not a phone's bars sliding, which don't
+  // change it), so they're ready before the scroll starts moving them.
   useEffect(() => {
     if (!entered || !rest) return;
     let frame = 0;
+    let measured = "";
     const measure = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        if (aboutText.current) setAboutHomes(pairWithText(rest, paragraphPoints(aboutText.current, rest.length / 3), about.start, about.spread));
+        const el = stage.current;
+        const text = aboutText.current;
+        if (!text || !el || measured === `${el.clientWidth}×${el.clientHeight}`) return;
+        measured = `${el.clientWidth}×${el.clientHeight}`;
+        setAboutOverflow((Math.max(0, text.offsetHeight - (aboutWindow.current?.clientHeight ?? 0)) / el.clientHeight) * 100);
+        setAboutHomes(pairWithText(rest, paragraphPoints(text, rest.length / 3, stageCentre(el)), about.start, about.spread));
       });
     };
-    void document.fonts.ready.then(measure);
+    // Once the fonts and the signature have loaded (so the words are where they'll stay).
+    const images = [...(aboutText.current?.querySelectorAll("img") ?? [])].map((img) => img.decode().catch(() => undefined));
+    void Promise.all([document.fonts.ready, ...images]).then(measure);
     window.addEventListener("resize", measure);
     return () => {
       cancelAnimationFrame(frame);
@@ -325,14 +350,70 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
     setSection(SCENE_SECTIONS[index]);
     invalidate.current();
   }, []);
-  const jumpTo = useScrollTimeline(entered, sphereConfig.pages, position, onScroll, onJump);
-  // Every frame: Home ↔ About moves on (see stepAbout), and the About text fades with it.
+  const jumpTo = useScrollTimeline(entered, pages, stage, position, onScroll, onJump);
+
+  // On a touch screen, a touch that starts on the sphere (while it's still a sphere) drags its dots
+  // any way, the page not scrolling under it; anywhere else it scrolls the page as usual.
+  useEffect(() => {
+    if (!entered || still) return;
+    let grabbed = false;
+    const start = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      const el = stage.current;
+      grabbed = false;
+      if (!touch || !el || e.touches.length > 1 || aboutRef.current.t > 0.2) return;
+      if (e.target instanceof Element && e.target.closest("nav, button, a")) return;
+      const box = el.getBoundingClientRect();
+      const { x, y, r } = sphereOnScreen.current;
+      if (Math.hypot(touch.clientX - box.left - x, touch.clientY - box.top - y) > r * GRAB) return;
+      grabbed = true;
+      e.preventDefault();
+    };
+    const move = (e: TouchEvent) => {
+      if (grabbed) e.preventDefault();
+    };
+    const end = () => (grabbed = false);
+    window.addEventListener("touchstart", start, { passive: false });
+    window.addEventListener("touchmove", move, { passive: false });
+    window.addEventListener("touchend", end);
+    window.addEventListener("touchcancel", end);
+    return () => {
+      window.removeEventListener("touchstart", start);
+      window.removeEventListener("touchmove", move);
+      window.removeEventListener("touchend", end);
+      window.removeEventListener("touchcancel", end);
+    };
+  }, [entered, still]);
+
+  // Every frame: Home ↔ About moves on (see stepAbout), the About text fades with it (and, if it's
+  // taller than its window, moves up with the scroll at the start of About until it's all been
+  // seen; About's range is that much longer, so its 100lvh hold comes after, in which it zooms
+  // out), and
+  // where the sphere is on screen is noted (its centre, and a point half a metre to its side, projected).
   const onFrame = useCallback(
-    (delta: number) => {
+    (delta: number, { camera, size }: RootState) => {
       stepAbout(aboutRef.current, Math.min(delta, 0.1), still);
-      if (aboutText.current) aboutText.current.style.opacity = String(aboutTextAmount(aboutRef.current));
+      const text = aboutText.current;
+      const box = aboutWindow.current;
+      if (text && box) {
+        text.style.opacity = String(aboutTextAmount(aboutRef.current));
+        // The text moves with the scroll, px for px, from the start of About until it's all been seen.
+        const screen = stageHeight(stage.current);
+        const read = window.scrollY - (pages[1][0] / 100) * screen;
+        text.style.transform = `translateY(${-Math.min(Math.max(0, read), Math.max(0, text.offsetHeight - box.clientHeight))}px)`;
+        // Then, in About's last 100lvh (its hold): still for `stay` of it, then zooming out to `zoomTo`.
+        const held = ((window.scrollY / screen) * 100 - (pages[1][1] - 100)) / 100;
+        const z = Math.min(1, Math.max(0, (held - about.stay) / (1 - about.stay)));
+        box.style.transform = `scale(${1 - (1 - about.zoomTo) * z * z * (3 - 2 * z)})`;
+      }
+      const centre = edge.set(0, 0, 0).project(camera);
+      const x = (centre.x + 1) * 0.5 * size.width;
+      const y = (1 - centre.y) * 0.5 * size.height;
+      right.setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(0.5);
+      const side = edge.copy(right).project(camera);
+      sphereOnScreen.current = { x, y, r: Math.abs((side.x + 1) * 0.5 * size.width - x) };
     },
-    [still],
+    [still, pages],
   );
   const onDraw = useCallback((draw: () => void) => {
     invalidate.current = draw;
@@ -346,10 +427,10 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
 
   return (
     // The page itself scrolls (on the 2.5D site), with the browser's scrollbar on the right: an
-    // empty page as tall as sphereConfig.pages needs, under everything else, which stays put (fixed).
+    // empty page as tall as the pages need, under everything else, which stays put (fixed).
     <div className={landing.scrollPage} style={{ background }}>
-      <div aria-hidden style={{ height: `${entered ? scrollHeight(sphereConfig.pages) : 100}dvh` }} />
-      <div className={`fixed inset-0 ${entered ? "touch-pan-y" : "touch-none"}`} aria-hidden>
+      <div aria-hidden style={{ height: `${entered ? scrollHeight(pages) : 100}lvh` }} />
+      <div ref={stage} className={`${STAGE} ${entered ? "touch-pan-y" : "touch-none"}`} aria-hidden>
         <Canvas
           dpr={sphereConfig.dpr}
           camera={{ fov: cameraConfig.fov, near: 0.05, far: 100 }}
@@ -367,8 +448,8 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
       </div>
 
       {/* The title's slide-in (Landing.module.css), then the two choices; both fade out on the way in. */}
-      <div className={`fixed inset-0 flex flex-col items-center justify-center px-6 font-sans text-white ${entered ? "pointer-events-none" : ""}`} aria-hidden={entered}>
-        <h1 ref={title} className={`flex text-6xl font-bold transition-opacity duration-1000 ${entered ? "opacity-0" : ""}`}>
+      <div className={`${STAGE} flex flex-col items-center justify-center px-6 font-sans text-white ${entered ? "pointer-events-none" : ""}`} aria-hidden={entered}>
+        <h1 ref={title} className={`flex text-6xl font-bold transition-opacity ${entered ? "opacity-0" : ""}`} style={{ transitionDuration: `${intro.titleFade}s` }}>
           <span className={landing.slideIn}>STEV</span>
           <span className={`${landing.slideIn} ml-2`}>.LIU</span>
         </h1>
@@ -386,7 +467,7 @@ export default function ParticleSphere({ start }: { start: "landing" | "home" })
       </div>
 
       {/* The About text: always laid out (the dots aim at its words), shown once they've landed. */}
-      <AboutText ref={aboutText} shown={onAbout} />
+      <AboutText ref={aboutText} windowRef={aboutWindow} shown={onAbout} />
       {/* The 2.5D site's section index, top centre, once the camera has walked in. */}
       <ScrollIndex visible={entered} current={section} onSelect={onSelect} />
       {/* The floor notes, for screen readers (on screen they're painted on the floor). */}

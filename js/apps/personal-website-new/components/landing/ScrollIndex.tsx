@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from "react";
+import { sphereConfig } from "./particle-sphere/sphere-config";
 
 /** The 2.5D site's sections, in scrolling order. */
 export const SECTIONS = [
@@ -172,7 +173,9 @@ export default function ScrollIndex({ visible, current, onSelect }: { visible: b
     <nav
       aria-label="Sections"
       aria-hidden={!visible}
-      className={`fixed left-1/2 top-4 z-50 -translate-x-1/2 transition-opacity duration-700 lg:top-6 ${visible ? "opacity-100 delay-[1800ms]" : "pointer-events-none opacity-0"}`}
+      className={`fixed left-1/2 top-4 z-50 -translate-x-1/2 transition-opacity lg:top-6 ${visible ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      // In near the end of the landing → sphere transition (sphereConfig.intro); out quickly.
+      style={visible ? { transitionDuration: `${sphereConfig.intro.tabsFade}s`, transitionDelay: `${sphereConfig.intro.tabsIn}s` } : { transitionDuration: "0.3s" }}
     >
       <div className="relative">
         <canvas ref={canvas} aria-hidden className="pointer-events-none absolute -inset-4 h-[calc(100%+2rem)] w-[calc(100%+2rem)]" />

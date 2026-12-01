@@ -4,7 +4,16 @@
  * Finer details (noise, sample counts, the Blender import) live as constants in the file that uses
  * them.
  */
+
+/**
+ * The standard length of a transition (s): landing → sphere, sphere → About, and any to come.
+ * Their steps below are shares of it, so changing this one number speeds them all up or slows
+ * them down together, keeping their choreography.
+ */
+const T = 2.5;
+
 export const sphereConfig = {
+  transitionSeconds: T,
   /** Blender's "Plain Dark" world: the page, and the far floor fades into it. */
   background: "#05060b",
   /** Device pixel ratio cap: fill rate is the hidden cost on phones. */
@@ -32,16 +41,22 @@ export const sphereConfig = {
   },
 
   /**
-   * On Continue the dots appear in the title's letters, behind it, as the text fades out (1 s);
-   * then they fly into the sphere. Seconds from Continue.
+   * Landing → sphere ("View in 2.5D"), seconds from the click: the title fades out over dots in its
+   * letters, then they fly into the sphere (the last lands at 0.82 T) as the camera walks in (see
+   * camera.lift, ending at T) and the tab bar fades in.
    */
   intro: {
-    /** Every dot stays in its letter this long, */
-    hold: 0.7,
+    /** The title fades out over this long, */
+    titleFade: 0.28 * T,
+    /** every dot stays in its letter this long, */
+    hold: 0.2 * T,
     /** then leaves within this much more (the centre first), */
-    spread: 0.65,
+    spread: 0.18 * T,
     /** and flies this long to the sphere. */
-    flight: 1.56,
+    flight: 0.44 * T,
+    /** The tab bar fades in from this long after, over this long. */
+    tabsIn: 0.52 * T,
+    tabsFade: 0.28 * T,
     /** The dots' size in the letters (CSS px). */
     dotPx: 1.7,
   },
@@ -53,25 +68,32 @@ export const sphereConfig = {
    */
   pages: [
     [0, 100], // Home
-    [200, 300], // About
+    [250, 350], // About
   ] as [number, number][],
 
   /**
-   * Home → About, the intro the other way round, on a timeline of seconds (the scroll moves along
-   * it; a jump plays it): the scene clears (the floor's light, the floor itself, the fog and the
-   * notes fade into the dark) over `clear`; then the sphere's dots fly into the About text, its top
-   * lines first, and as they land the real text fades in and they fade out.
+   * Home → About, the intro the other way round, on a timeline of T seconds (the scroll moves
+   * along it; a jump plays it): the scene clears (the floor's light, the floor itself, the fog and
+   * the notes fade into the dark) over `clear`; then the sphere's dots fly into the About text, its
+   * top lines first (the flight is the longest part; the last dot lands at 0.86 T), and as they land
+   * the real text fades in (done at T) and they fade out.
    */
   about: {
-    clear: 0.8,
+    clear: 0.2 * T,
     /** The dots leave the sphere from this long after, within this much more (the top lines first), */
-    start: 0.25,
-    spread: 1.0,
+    start: 0.06 * T,
+    spread: 0.25 * T,
     /** fly this long to their words, */
-    flight: 1.3,
+    flight: 0.55 * T,
     /** and the text fades in from this long after, over this long (the dots fade out as it does). */
-    textIn: 2.3,
-    textFade: 0.7,
+    textIn: 0.82 * T,
+    textFade: 0.18 * T,
+    /**
+     * In About's 100lvh hold (once all its text has been read), the text zooms out (all of it, words
+     * and signature) to `zoomTo` of its size by the end, starting after `stay` of the hold (0: at once).
+     */
+    stay: 0,
+    zoomTo: 0.85,
   },
 
   /**
@@ -149,7 +171,7 @@ export const sphereConfig = {
       landscape: { elevation: 46, centre: 0.42, heightShare: 0.44 },
       portrait: { elevation: 46, centre: 0.4, heightShare: 0.4 },
     },
-    /** The walk in: from this many seconds after Continue, over this many seconds. */
-    lift: { start: 0.3, seconds: 3.2 },
+    /** The walk in: from this many seconds after Continue, over this many (ending at T). */
+    lift: { start: 0.08 * T, seconds: 0.92 * T },
   },
 };
