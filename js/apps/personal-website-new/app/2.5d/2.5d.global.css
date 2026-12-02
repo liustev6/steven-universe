@@ -1,0 +1,158 @@
+/*
+ * The 2.5D site's own styles, for the landing page (/) and app/2.5d: its root (ParticleSphere)
+ * imports this and carries .site-2d5. Scoped to it, since Next.js doesn't unload a stylesheet
+ * when you navigate away.
+ */
+
+/*
+ * Its page scrollbar (the page scrolls a screen per section): a soft, visible grey. Chrome and
+ * Safari take the page scrollbar's style from <body>; Firefox from <html>, with scrollbar-color.
+ */
+body:has(.site-2d5)::-webkit-scrollbar {
+  width: 8px;
+}
+body:has(.site-2d5)::-webkit-scrollbar-track {
+  background: #05060b;
+}
+body:has(.site-2d5)::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.22);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+body:has(.site-2d5)::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.4);
+}
+@supports not selector(::-webkit-scrollbar) {
+  html:has(.site-2d5) {
+    scrollbar-color: rgba(255, 255, 255, 0.22) #05060b;
+    scrollbar-width: thin;
+  }
+}
+
+/*
+ * Its sizes, one block per checkpoint (screen width; Tailwind's breakpoints plus a monitor), as
+ * variables on the site's root that its rules and parts read. A landscape phone (400px tall or
+ * less) gets the phone's. In Tailwind's base layer, so a class on an element still wins.
+ * - --about-size: the About text, 14px on a phone up to 20px on a monitor.
+ * - --tab-*: the section index (ScrollIndex): its words' size, padding either side and gap, the
+ *   bar's distance from the top, and how far the loop round the current word reaches past its
+ *   button (negative is inside it; the loop reads these too).
+ * - --title-tracking: the title's (STEV.LIU) letter spacing; its size is set on it.
+ */
+@layer base {
+  /* A phone. */
+  .site-2d5 {
+    --about-size: 14px;
+    --tab-size: 13px;
+    --tab-pad-x: 8px;
+    --tab-gap: 4px;
+    --tabs-top: 16px;
+    --tab-loop-x: -1px;
+    --tab-loop-y: -4px;
+    --title-tracking: -1.2px;
+  }
+
+  @media (min-width: 640px) {
+    .site-2d5 {
+      --about-size: 15px;
+      --tab-size: 14px;
+      --tab-pad-x: 9px;
+      --tab-gap: 6px;
+      --tabs-top: 18px;
+      --tab-loop-x: -1.5px;
+      --tab-loop-y: -4px;
+      --title-tracking: -1.3px;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .site-2d5 {
+      --about-size: 16px;
+      --tab-size: 15px;
+      --tab-pad-x: 10px;
+      --tab-gap: 7px;
+      --tabs-top: 20px;
+      --tab-loop-x: -2px;
+      --tab-loop-y: -4.5px;
+      --title-tracking: -1.4px;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .site-2d5 {
+      --about-size: 17px;
+      --tab-size: 16px;
+      --tab-pad-x: 12px;
+      --tab-gap: 8px;
+      --tabs-top: 24px;
+      --tab-loop-x: -3px;
+      --tab-loop-y: -5px;
+      --title-tracking: -1.45px;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .site-2d5 {
+      --about-size: 18px;
+      --tab-size: 17px;
+      --tab-pad-x: 13px;
+      --tab-gap: 9px;
+      --tabs-top: 24px;
+      --tab-loop-x: -3px;
+      --tab-loop-y: -5px;
+      --title-tracking: -1.5px;
+    }
+  }
+
+  @media (min-width: 1536px) {
+    .site-2d5 {
+      --about-size: 19px;
+      --tab-size: 18px;
+      --tab-pad-x: 14px;
+      --tab-gap: 10px;
+      --tabs-top: 26px;
+      --tab-loop-x: -3.5px;
+      --tab-loop-y: -5.5px;
+    }
+  }
+
+  /* A monitor. */
+  @media (min-width: 1920px) {
+    .site-2d5 {
+      --about-size: 20px;
+      --tab-size: 19px;
+      --tab-pad-x: 15px;
+      --tab-gap: 12px;
+      --tabs-top: 28px;
+      --tab-loop-x: -4px;
+      --tab-loop-y: -6px;
+    }
+  }
+
+  /* A landscape phone: the phone's. */
+  @media (max-height: 400px) {
+    .site-2d5 {
+      --about-size: 14px;
+      --tab-size: 13px;
+      --tab-pad-x: 8px;
+      --tab-gap: 4px;
+      --tabs-top: 16px;
+      --tab-loop-x: -1px;
+      --tab-loop-y: -4px;
+      --title-tracking: -1.2px;
+    }
+  }
+
+  .site-2d5 h1 {
+    color: white;
+    letter-spacing: var(--title-tracking);
+  }
+
+  .site-2d5 p {
+    color: gainsboro;
+    font-weight: 400;
+    font-size: var(--about-size);
+    line-height: 1.3;
+  }
+}

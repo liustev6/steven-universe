@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import AmbientMusic from "@/components/sound/AmbientMusic";
-import MusicButton from "@/components/sound/MusicButton";
-import { AppProviders } from "@/state/AppProviders";
+import AmbientMusic from "@/app/_shared/sound/AmbientMusic";
+import MusicButton from "@/app/_shared/sound/MusicButton";
+import { AppProviders } from "@/app/_shared/state/AppProviders";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
 /**
  * The root layout: the document. Each part of the site brings its own chrome:
  * - app/page.tsx  the landing page (/): STEV.LIU, then a choice of 2.5D or 3D
- * - app/25d/      the 2.5D site (the particle sphere), from /25d/home
+ * - app/2.5d/     the 2.5D site (the particle sphere), from /2.5d/home
  * - app/2d/       the 2D website (neon trail, navbar, footer, chatbot)
  * - app/3d/       the 3D website (the walkable lobby), full screen
  * Around them all, the site-wide state (state/AppProviders.tsx): background music and microphone access; and

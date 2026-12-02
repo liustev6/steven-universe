@@ -1,0 +1,352 @@
+/*
+ * The 2D site's own styles, for app/2d (its layout imports this, and wraps its pages in
+ * .site-2d). Scoped to .site-2d: Next.js doesn't unload a stylesheet when you navigate away, so
+ * unscoped rules here would carry on into the 2.5D and 3D sites.
+ */
+
+/* Its scrollbar: the page's (Chrome and Safari take it from <body>) and any scrolling box inside. */
+body:has(.site-2d)::-webkit-scrollbar,
+.site-2d ::-webkit-scrollbar {
+  width: 7px;
+}
+
+body:has(.site-2d)::-webkit-scrollbar-track,
+.site-2d ::-webkit-scrollbar-track {
+  background: #000000;
+}
+
+body:has(.site-2d)::-webkit-scrollbar-thumb,
+.site-2d ::-webkit-scrollbar-thumb {
+  background: #0a0e1a;
+  border-radius: 12px;
+}
+
+body:has(.site-2d)::-webkit-scrollbar-thumb:hover,
+.site-2d ::-webkit-scrollbar-thumb:hover {
+  background: rgb(34, 44, 71);
+  border-radius: 12px;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes neonColorFlow {
+  0% {
+    background-position: 0% 50%;
+  }
+
+  100% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes pulse-scale {
+  0% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.2);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+/*
+ * Its type scale: headings and paragraphs, stepping down at each breakpoint. In Tailwind's base
+ * layer, so a class on an element still wins.
+ */
+@layer base {
+  /* Default: largest (xl and up - ≥1280px) */
+  .site-2d h1 {
+    color: white;
+    font-size: 54pt;
+    letter-spacing: -1.5px;
+    line-height: 1.2;
+  }
+
+  .site-2d h2 {
+    color: white;
+    font-size: 42pt;
+    letter-spacing: -1.5px;
+    line-height: 1.2;
+  }
+
+  .site-2d h3 {
+    color: white;
+    font-weight: 600;
+    font-size: 32pt;
+    letter-spacing: -1.2px;
+    line-height: 1.2;
+  }
+
+  .site-2d h4 {
+    color: white;
+    font-size: 16pt;
+    line-height: 1.2;
+  }
+
+  .site-2d h5 {
+    color: white;
+    font-size: 15pt;
+    line-height: 1.2;
+  }
+
+  .site-2d p {
+    color: gainsboro;
+    font-weight: 400;
+    font-size: 14pt;
+    line-height: 1.3;
+  }
+
+  .site-2d p.md {
+    font-size: 13pt;
+  }
+
+  .site-2d p.small {
+    font-size: 12pt;
+  }
+
+  /* xl (max-width: 1280px - below xl) */
+  @media (max-width: 1280px) {
+    .site-2d h1 {
+      font-size: 52pt;
+      letter-spacing: -1.45px;
+    }
+
+    .site-2d h2 {
+      font-size: 40pt;
+    }
+
+    .site-2d h3 {
+      font-size: 30pt;
+    }
+
+    .site-2d h4 {
+      font-size: 16pt;
+    }
+
+    .site-2d h5 {
+      font-size: 15pt;
+    }
+
+    .site-2d p {
+      font-size: 14pt;
+    }
+
+    .site-2d p.md {
+      font-size: 13pt;
+    }
+
+    .site-2d p.small {
+      font-size: 12pt;
+    }
+  }
+
+  /* lg (max-width: 1024px - below lg) */
+  @media (max-width: 1024px) {
+    .site-2d h1 {
+      font-size: 48pt;
+      letter-spacing: -1.4px;
+    }
+
+    .site-2d h2 {
+      font-size: 36pt;
+    }
+
+    .site-2d h3 {
+      font-size: 26pt;
+    }
+
+    .site-2d h4 {
+      font-size: 15.5pt;
+    }
+
+    .site-2d h5 {
+      font-size: 14.5pt;
+    }
+
+    .site-2d p {
+      font-size: 13.5pt;
+    }
+
+    .site-2d p.md {
+      font-size: 12.5pt;
+    }
+
+    .site-2d p.small {
+      font-size: 11.5pt;
+    }
+  }
+
+  /* md (max-width: 768px - below md) */
+  @media (max-width: 768px) {
+    .site-2d h1 {
+      font-size: 44pt;
+      letter-spacing: -1.3px;
+    }
+
+    .site-2d h2 {
+      font-size: 32pt;
+    }
+
+    .site-2d h3 {
+      font-size: 24pt;
+    }
+
+    .site-2d h4 {
+      font-size: 16pt;
+    }
+
+    .site-2d h5 {
+      font-size: 14pt;
+    }
+
+    .site-2d p {
+      font-size: 12.5pt;
+    }
+
+    .site-2d p.md {
+      font-size: 12pt;
+    }
+
+    .site-2d p.small {
+      font-size: 11.5pt;
+    }
+  }
+
+  /* sm (max-width: 640px - below sm) */
+  @media (max-width: 640px) {
+    .site-2d h1 {
+      font-size: 40pt;
+      letter-spacing: -1.2px;
+    }
+
+    .site-2d h2 {
+      font-size: 28pt;
+    }
+
+    .site-2d h3 {
+      font-size: 20pt;
+    }
+
+    .site-2d h4 {
+      font-size: 14.5pt;
+    }
+
+    .site-2d h5 {
+      font-size: 13.5pt;
+    }
+
+    .site-2d p {
+      font-size: 12pt;
+    }
+
+    .site-2d p.md {
+      font-size: 11.5pt;
+    }
+
+    .site-2d p.small {
+      font-size: 11pt;
+    }
+  }
+
+  /* xxs (max-width: 440px) */
+  @media (max-width: 440px) {
+    .site-2d h1 {
+      font-size: 32pt;
+      letter-spacing: -1.2px;
+    }
+
+    .site-2d h2 {
+      font-size: 24pt;
+    }
+
+    .site-2d h3 {
+      font-size: 18pt;
+    }
+
+    .site-2d h4 {
+      font-size: 14pt;
+    }
+
+    .site-2d h5 {
+      font-size: 12pt;
+    }
+
+    .site-2d p {
+      font-size: 11pt;
+    }
+
+    .site-2d p.md {
+      font-size: 10.5pt;
+    }
+
+    .site-2d p.small {
+      font-size: 10pt;
+    }
+  }
+
+  /* xxxs (max-width: 350px) */
+  @media (max-width: 350px) {
+    .site-2d h1 {
+      font-size: 28pt;
+      letter-spacing: -1.2px;
+    }
+
+    .site-2d h2 {
+      font-size: 20pt;
+    }
+
+    .site-2d h3 {
+      font-size: 16pt;
+    }
+  }
+
+  /* Short screens */
+  @media (max-height: 400px) {
+    .site-2d h1 {
+      font-size: 35pt;
+      letter-spacing: -1.2px;
+    }
+
+    .site-2d h2 {
+      font-size: 24pt;
+    }
+
+    .site-2d h3 {
+      font-size: 18pt;
+    }
+
+    .site-2d h4 {
+      font-size: 14pt;
+    }
+
+    .site-2d h5 {
+      font-size: 12pt;
+    }
+
+    .site-2d p {
+      font-size: 11pt;
+    }
+
+    .site-2d p.md {
+      font-size: 10.5pt;
+    }
+
+    .site-2d p.small {
+      font-size: 10pt;
+    }
+  }
+}

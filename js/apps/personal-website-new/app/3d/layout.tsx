@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Building from "@/components/3d/building/Building";
+import Building from "@/app/3d/_components/building/Building";
 
 /** The 3D website, under /3d: full-screen scenes, none of the 2D site's chrome. */
 export const metadata: Metadata = {
