@@ -226,9 +226,9 @@ Two refreshers would break each other (MA2); a follower can't. CP2 turns the fol
 |---|---|---|---|
 | 1.1 | ✅ | **The policy:** the `model-provider` audience (`models:call`, `status:read`, `model_access`; not `requires_details`, MP3); the `model-provider` client (`secrets:read`); grants: agent-service `chatgpt/`, api-service `status:read`, smoke-test a model no request uses (`chatgpt/smoke-test`) and `status:read`. A PR; auth-service deployed by hand | the policy check passes; the deploy's diff shows exactly these; a smoke-test token carries `model_access` |
 | 1.2 | ✅ | **The service, with tests:** `python/services/model-provider/`: the relay (`/{connection}/{path}`, streams unbuffered, MP2, MP7, MP11), the grant check on the body's model (MP5), refusals in OpenAI's shape (MP6), the Responses usage reader and the audit line (MP8), `/v1/connections`, `/v1/status`, `/health`; `connections.yaml`; the login follower; the Messages pieces (usage reader, refusal shape) built and tested now, used in CP3 | its tests pass in CI, among them: a stream relayed byte for byte, split chunks, a client disconnect closing the upstream, every refusal's shape, no credential in any response or log |
-| 1.3 | 🟡 | **CT 112** ([lxc-setup](../lxc-setup.md) part 1): the container, Docker, the DHCP reservation, `models.lan.liustev6.ca` in Cloudflare, `models-host` over SSH, boot order 2 in [boot.md](boot.md) | the container survives a reboot with Docker up; the name resolves |
+| 1.3 | ✅ | **CT 112** ([lxc-setup](../lxc-setup.md) part 1): the container, Docker, the DHCP reservation, `models.lan.liustev6.ca` in Cloudflare, `models-host` over SSH, boot order 2 in [boot.md](boot.md) | the container survives a reboot with Docker up; the name resolves |
 | 1.4 | ✅ | **Its configuration and secrets:** `infra/services/model-provider/` (`deploy.yaml`, `config.env`, `connections.yaml`); its OpenBao role, reading agent-service's login copy (`tofu apply`); its auth-service client secret | `tofu plan` shows only the new role; the secret is a host-only file |
-| 1.5 | 🟡 | **First deploy by hand, then the pipeline:** the certificate, the smoke test (no model call: a refused model, `/v1/connections`, `/v1/status`), the deployer's allowlist and pinned host key | `https://models.lan.liustev6.ca/health` answers; a push deploys it and the smoke test passes |
+| 1.5 | ✅ | **First deploy by hand, then the pipeline:** the certificate, the smoke test (no model call: a refused model, `/v1/connections`, `/v1/status`), the deployer's allowlist and pinned host key | `https://models.lan.liustev6.ca/health` answers; a push deploys it and the smoke test passes |
 | 1.6 | — | ~~**The firewall** on CT 112~~: dropped, MP13 (your decision, 2026-12-02) | — |
 | 1.7 | ⏳ | **Measured, from CT 107:** a real Responses call with agent-service's token, through model-provider and directly, compared; the added latency over 20 calls; a refused model, a missing token; the logs searched for the token | CP1's "done when" |
 
@@ -241,6 +241,12 @@ console autologin, `onboot` order 2, survives a reboot, `models.lan.liustev6.ca`
 no credential in its log. **Priority (2026-12-02): agent-service through model-provider first** (CP2's
 2.1–2.3); 1.5's pipeline follows, 1.6's firewall is dropped (MP13), and 1.7's measurement is CP2's 2.3, on real traffic.
 
+**Progress (2026-12-03):** 1.3 done: the DHCP reservation is set. 1.5 done: CT 112 is in the deployer's
+allowlist (its host key pinned, checked through pve01 and from CT 105), the deployer's key on it runs the
+wrapper only (a shell command, another service and forwarding all refused), and `pipeline: true`: its
+first pipeline deploy (`22ed2ec`) passed its smoke test (7/7) and is in the deployer's audit log. CP1 is
+left with 1.7, measured in CP2's 2.3.
+
 ### CP2, the cut-over: routing first, then the login
 Two moves, each undone on its own. **Routing:** the gateway forwards to model-provider while
 agent-service's broker still owns the login and model-provider follows it, as in CP1; going back is one
@@ -249,7 +255,7 @@ line of agent-service's config. **The login:** it moves only once turns run thro
 | # | Status | What | Done when |
 |---|---|---|---|
 | 2.1 | ✅ | **The gateway through model-provider** (an agent-service PR, #13): with `AGENT_MODEL_PROVIDER_URL` set, the model route forwards to `<url>/chatgpt` with agent-service's own token (`TokenClient.auth("model-provider")`: fetched, cached, renewed once on model-provider's 401), `X-Model-Caller` (the session's owner) and `X-Model-Session`, and never the login's headers. Empty: today's direct route with the broker's headers (the rollback). Its checks stay: pairing, the profile's model pin, the per-turn meter. An upstream 401 still has the broker refresh: it's the owner | its tests: both modes; the token sent and the login not; the caller headers; model-provider's 401 renews the token once |
-| 2.2 | 🟡 | **Switched on:** `AGENT_MODEL_PROVIDER_URL=https://models.lan.liustev6.ca` in agent-service's `config.env`, deployed | a Hey Pi turn answered; model-provider's audit line has `client: agent-service`, `caller: service:pi-server`, the session and the usage; agent-service's meter counts the same tokens |
+| 2.2 | ✅ | **Switched on:** `AGENT_MODEL_PROVIDER_URL=https://models.lan.liustev6.ca` in agent-service's `config.env`, deployed | a Hey Pi turn answered; model-provider's audit line has `client: agent-service`, `caller: service:pi-server`, the session and the usage; agent-service's meter counts the same tokens |
 | 2.3 | ⏳ | **Measured** (CP1's 1.7, on real traffic): the same request direct and through model-provider, compared byte for byte apart from ids; the added latency over 20 calls | MP11: ≤ 5 ms median added; CP1's "done when" but the pipeline (1.5) |
 | 2.4 | ⏳ | **The login moves:** the broker in model-provider's `app/openai/`, its write policy (`kv/services/model-provider/chatgpt-login`), seeded from agent-service's copy, sign-in by device code on CT 112; then agent-service's broker deleted, its OpenBao path and policy retired, its `/v1/status` without `login`, the status page reading model-provider's | its next refresh saved by model-provider; agent-service holds no login |
 
@@ -259,6 +265,11 @@ line of agent-service's config. **The login:** it moves only once turns run thro
 because ChatGPT's Codex endpoint sends no `content-type` (fixed in #15), so the meters' match is still to
 check, and a turn from Hey Pi itself (`caller: service:pi-server`). Beside CP2: the playground is a client
 (`chatgpt/`, #14), its first call audited as `client: playground`.
+
+**2.2 done (2026-12-03):** after #15 the meters match (a turn: 8,554 tokens in model-provider's audit and in
+agent-service's); Hey Pi's own turns are audited as `caller: service:pi-server`. Hey Pi's time to first text
+through model-provider is unchanged: a session's first turn 1.16–1.26 s (before: 0.95–1.7 s); later turns
+2.6–5.6 s, by the answer (before: 2.5–8.9 s).
 
 **Known limit until 2.4:** when ChatGPT refuses the access token, agent-service's broker refreshes and
 saves, but model-provider answers 401 until it re-reads the copy: at once on the next 401 if its last
