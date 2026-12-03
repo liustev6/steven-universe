@@ -27,6 +27,7 @@ power on ─▶ pve01 (Proxmox VE 9, 192.168.50.101)
  order 2   CT 105 deployer          Docker → deployer container              ready
  order 2   CT 108 speech-service       Docker → speech-service (the GPU)           ready
  order 2   CT 109 tools-service     Docker → tools-service (API 443, MCP 8443) ready
+ order 2   CT 112 model-provider    Docker → model-provider (the models' relay) ready
            ... wait 10 s
  order 3   CT 106 api-service       Docker → api-service container           ready
  order 3   CT 107 agent-service     Docker → agent-service, PostgreSQL       ready
@@ -52,6 +53,7 @@ containers from 100, VMs from 200.
 | 107 | agent-service | `onboot=1` | 3, `up=10` | Docker enabled; agent-service and its PostgreSQL, both `restart: unless-stopped` ([control-plane.md](agent-service/control-plane.md)) | yes |
 | 108 | speech-service | `onboot=1` | 2, `up=10` | Docker enabled; the GPU through `dev0`–`dev3` ([lxc-gpu-passthrough-setup.md](../lxc-gpu-passthrough-setup.md)); speech-service: Docker starts it; healthy ~15 s later (both models loaded and warmed; [speech-service.md](speech-service.md)). Nothing else may hold the GPU: one copy of the models fills it | yes |
 | 109 | tools-service | `onboot=1` | 2, `up=10` | Docker enabled; tools-service, container `restart: unless-stopped` ([tools.md](agent-service/tools.md)) | yes |
+| 112 | model-provider | `onboot=1` | 2, `up=10` | Docker enabled; model-provider, container `restart: unless-stopped` ([model-provider.md](model-provider.md)). CP1: it reads the ChatGPT login from OpenBao (agent-service's copy); sealed, its model calls answer 503 until the unseal, then it catches up within 5 minutes | yes |
 | **VM 200** | sandbox-worker | `onboot=1` | 4, `up=30` | Docker enabled, gVisor (`runsc`) registered; sandbox-runner, container `restart: unless-stopped` ([sandbox-worker-setup.md](../sandbox-worker-setup.md)) | yes |
 | **VM 201** | homeassistant | `onboot=1` | 5, `up=30` | Home Assistant OS (its Supervisor starts everything inside); USB `0489:e13a` (the Bluetooth) as `usb0`, so pve01's own `bluetooth` service stays disabled ([home-assistant.md](home-assistant.md)) | yes (the Supervisor) |
 
@@ -59,7 +61,7 @@ containers from 100, VMs from 200.
 ACCEPT, so it filters only VM 200 (`infra/hosts/pve01/firewall/`). If VM 200 can't reach something it
 needs after a boot, check `/var/log/pve-firewall.log` on pve01.
 
-Also enabled on CT 102–109: `certbot.timer` (certificate renewal) and `unattended-upgrades`
+Also enabled on CT 102–109 and 112: `certbot.timer` (certificate renewal) and `unattended-upgrades`
 (security updates); on VM 200, `unattended-upgrades` and the QEMU guest agent.
 
 ## Why this order
@@ -72,6 +74,7 @@ Also enabled on CT 102–109: `certbot.timer` (certificate renewal) and `unatten
 | deployer (2) | auth-service and OpenBao (only when a deploy runs: token, then secrets) | after both; deploys wait for the unseal |
 | speech-service (2) | auth-service (token keys); the GPU's driver on pve01 (loaded with the host's kernel, before any guest) | after auth-service; nothing depends on it at boot |
 | tools-service (2) | auth-service (token keys, fetched on the first request); Open-Meteo (internet, per call) | after auth-service, before agent-service, whose gateway calls it |
+| model-provider (2) | auth-service (token keys; its own token for OpenBao); OpenBao (the ChatGPT login, read at start and every 5 minutes; it retries) | after both, before agent-service, whose model calls go through it from CP2 |
 | api-service (3) | the deployer (for `/deploy/*`) | after it; before cloudflared, which publishes it |
 | agent-service (3) | auth-service, OpenBao (its login, restored on a new disk), file-management (nightly backups); the runner only when a session starts (it retries) | after its dependencies, before the worker whose sandboxes reach only its gateway |
 | sandbox-worker (4) | agent-service's gateway (its sandboxes reach only that), when it exists | after the control plane; nothing depends on it at boot |
@@ -138,6 +141,7 @@ curl -s -o /dev/null -w "%{http_code}\n" http://192.168.50.123:9000/   # RustFS:
 curl -s https://sandbox-runner.lan.liustev6.ca/health                # sandbox-runner: warm pods
 curl -s -o /dev/null -w "%{http_code}\n" http://ha.lan.liustev6.ca/manifest.json   # Home Assistant: 200 (plain HTTP, home-assistant.md H4)
 curl -s https://agent.lan.liustev6.ca/health                       # agent-service: "healthy"
+curl -s https://models.lan.liustev6.ca/health                      # model-provider: "healthy"
 ssh agent-host 'agent ask -p voice "say ok"'                       # a real turn, end to end
 ssh pve01 'pct list; qm list; pct exec 100 -- systemctl is-active cloudflared'
 ```

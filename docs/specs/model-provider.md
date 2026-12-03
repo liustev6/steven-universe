@@ -224,13 +224,21 @@ Two refreshers would break each other (MA2); a follower can't. CP2 turns the fol
 
 | # | Status | What | Done when |
 |---|---|---|---|
-| 1.1 | 🟡 | **The policy:** the `model-provider` audience (`models:call`, `status:read`, `model_access`; not `requires_details`, MP3); the `model-provider` client (`secrets:read`); grants: agent-service `chatgpt/`, api-service `status:read`, smoke-test a model no request uses (`chatgpt/smoke-test`) and `status:read`. A PR; auth-service deployed by hand | the policy check passes; the deploy's diff shows exactly these; a smoke-test token carries `model_access` |
-| 1.2 | 🟡 | **The service, with tests:** `python/services/model-provider/`: the relay (`/{connection}/{path}`, streams unbuffered, MP2, MP7, MP11), the grant check on the body's model (MP5), refusals in OpenAI's shape (MP6), the Responses usage reader and the audit line (MP8), `/v1/connections`, `/v1/status`, `/health`; `connections.yaml`; the login follower; the Messages pieces (usage reader, refusal shape) built and tested now, used in CP3 | its tests pass in CI, among them: a stream relayed byte for byte, split chunks, a client disconnect closing the upstream, every refusal's shape, no credential in any response or log |
-| 1.3 | ⏳ | **CT 112** ([lxc-setup](../lxc-setup.md) part 1): the container, Docker, the DHCP reservation, `models.lan.liustev6.ca` in Cloudflare, `models-host` over SSH, boot order 2 in [boot.md](boot.md) | the container survives a reboot with Docker up; the name resolves |
-| 1.4 | ⏳ | **Its configuration and secrets:** `infra/services/model-provider/` (`deploy.yaml`, `config.env`, `connections.yaml`); its OpenBao role, reading agent-service's login copy (`tofu apply`); its auth-service client secret | `tofu plan` shows only the new role; the secret is a host-only file |
-| 1.5 | ⏳ | **First deploy by hand, then the pipeline:** the certificate, the smoke test (no model call: a refused model, `/v1/connections`, `/v1/status`), the deployer's allowlist and pinned host key | `https://models.lan.liustev6.ca/health` answers; a push deploys it and the smoke test passes |
+| 1.1 | ✅ | **The policy:** the `model-provider` audience (`models:call`, `status:read`, `model_access`; not `requires_details`, MP3); the `model-provider` client (`secrets:read`); grants: agent-service `chatgpt/`, api-service `status:read`, smoke-test a model no request uses (`chatgpt/smoke-test`) and `status:read`. A PR; auth-service deployed by hand | the policy check passes; the deploy's diff shows exactly these; a smoke-test token carries `model_access` |
+| 1.2 | ✅ | **The service, with tests:** `python/services/model-provider/`: the relay (`/{connection}/{path}`, streams unbuffered, MP2, MP7, MP11), the grant check on the body's model (MP5), refusals in OpenAI's shape (MP6), the Responses usage reader and the audit line (MP8), `/v1/connections`, `/v1/status`, `/health`; `connections.yaml`; the login follower; the Messages pieces (usage reader, refusal shape) built and tested now, used in CP3 | its tests pass in CI, among them: a stream relayed byte for byte, split chunks, a client disconnect closing the upstream, every refusal's shape, no credential in any response or log |
+| 1.3 | 🟡 | **CT 112** ([lxc-setup](../lxc-setup.md) part 1): the container, Docker, the DHCP reservation, `models.lan.liustev6.ca` in Cloudflare, `models-host` over SSH, boot order 2 in [boot.md](boot.md) | the container survives a reboot with Docker up; the name resolves |
+| 1.4 | ✅ | **Its configuration and secrets:** `infra/services/model-provider/` (`deploy.yaml`, `config.env`, `connections.yaml`); its OpenBao role, reading agent-service's login copy (`tofu apply`); its auth-service client secret | `tofu plan` shows only the new role; the secret is a host-only file |
+| 1.5 | 🟡 | **First deploy by hand, then the pipeline:** the certificate, the smoke test (no model call: a refused model, `/v1/connections`, `/v1/status`), the deployer's allowlist and pinned host key | `https://models.lan.liustev6.ca/health` answers; a push deploys it and the smoke test passes |
 | 1.6 | ⏳ | **The firewall** on CT 112 (MP13): in from agent-service, doppelwerk, api-service and pve01 only | a check from another container is refused; the callers still reach it |
 | 1.7 | ⏳ | **Measured, from CT 107:** a real Responses call with agent-service's token, through model-provider and directly, compared; the added latency over 20 calls; a refused model, a missing token; the logs searched for the token | CP1's "done when" |
+
+**Progress (2026-12-02):** 1.1 auth-service deployed with the policy (8 clients; its smoke test passed).
+1.2 merged (#12), CI green, image built. 1.3 CT 112 at 192.168.50.129 (MAC `BC:24:11:2D:9A:05`): Docker,
+console autologin, `onboot` order 2, survives a reboot, `models.lan.liustev6.ca` resolves, in
+[boot.md](boot.md); **the DHCP reservation is still to confirm**. 1.4 the client secret is a host-only file;
+`tofu apply` added the role `model-provider` (read-only on agent-service's login). 1.5 deployed by hand
+(certificate until 2027-03-02; smoke test 6/6); the login is followed (first read 01:56 UTC on 2026-12-03),
+no credential in its log; **joining the pipeline is next**, then 1.6 and 1.7.
 
 ## Open questions
 | # | Question | Decides |
