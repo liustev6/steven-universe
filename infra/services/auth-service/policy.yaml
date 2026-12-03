@@ -100,15 +100,13 @@ clients:
     grants:
       sandbox-runner:
         scopes: [sandboxes:claim, sandboxes:release, sandboxes:read]
-      secrets-manager:                   # OpenBao role "agent-service": only its ChatGPT login (C11)
-        scopes: [secrets:read]
       model-provider:                    # its sessions' models, with its own token (model-provider.md MP4)
         scopes: [models:call]
         authorization_details:
           - {type: model_access, actions: [call], locations: ["chatgpt/"]}
 
-  # The models' relay on CT 112 (model-provider.md). CP1: it follows agent-service's ChatGPT login,
-  # so its OpenBao role "model-provider" only reads that. Secret host-only on CT 112.
+  # The models' relay on CT 112 (model-provider.md). It owns your ChatGPT login: its OpenBao role
+  # "model-provider" reads and writes that one secret (MP9). Secret host-only on CT 112.
   model-provider:
     grants:
       secrets-manager:
