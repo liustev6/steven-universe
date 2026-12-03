@@ -175,6 +175,15 @@ clients:
           # its own folder; its agent's workspaces are sub-folders (private/pi-server/workspaces/...)
           - {type: file_access, actions: [read, write, delete, list], locations: ["private/${client}/"]}
 
+  # The playground (CT 110, docs/playground.md): your experiments, free use of the models. Secret
+  # host-only on CT 110 (/etc/playground/credentials/client_secret); scripts get tokens with service_auth.
+  playground:
+    grants:
+      model-provider:
+        scopes: [models:call]
+        authorization_details:
+          - {type: model_access, actions: [call], locations: ["chatgpt/"]}
+
   # Synthetic client for deploy checks (scripts/smoke_test.py); secret only on the auth host,
   # root-only. Its own folder, its own chats (directly, and through api-service's relay), and speech.
   smoke-test:

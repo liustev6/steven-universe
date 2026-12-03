@@ -31,6 +31,21 @@ keeps that stable). Add `playground.lan.liustev6.ca` only if it starts serving p
   reviewed path (e.g. pi-server's `models/`), never by a service reading the playground.
 - **Downloaded models are pinned too:** each with a `REVISION.json` (repository and revision) next to it.
 
+## The models
+The playground may call every model on model-provider (`playground` at auth-service: `chatgpt/`, and
+`claude/` with model-provider's CP3), on your plan, recorded in model-provider's audit as
+`client: playground`. Its secret is host-only (`/etc/playground/credentials/client_secret`, root, 600);
+`/etc/profile.d/service-auth.sh` sets `SERVICE_AUTH_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE` in every
+shell, so the library does the rest (a token per 10 minutes, cached and renewed):
+
+    from service_auth import TokenClient
+    tokens = TokenClient.from_env()
+    http = httpx.AsyncClient(base_url="https://models.lan.liustev6.ca/chatgpt", auth=tokens.auth("model-provider"))
+    r = await http.post("/responses", json={"model": "gpt-5.5", "input": "hi", "stream": True})
+
+The plan's 5-hour and weekly windows are shared with Hey Pi and the agents: a long batch here uses
+them up for everyone. Codex and Claude Code read their key differently (model-provider.md Q2).
+
 ## Watching a run
 Long jobs run in tmux on CT 110 (they survive a dropped SSH). Their logs, live in a browser:
 **http://192.168.50.119:8080** (`experiments/logserver.py`: each run's readable log and latest raw output,
