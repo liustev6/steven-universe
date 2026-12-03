@@ -104,9 +104,10 @@ ssh -t bao-host docker exec -it secrets-manager-openbao-1 bao operator unseal   
 OpenBao while running. What waits:
 - **deploys** (the deployer reads managed secrets from it): pipeline and hand deploys fail until it's
   unsealed;
-- **agent-service's login copy:** it runs from the login on its own disk; saving a refreshed login to
-  OpenBao (and reading it at start) fails until the unseal, then catches up by itself within 10
-  minutes. Meanwhile the status page shows agent-service's `login.saved_to_openbao: false`.
+- **model-provider's login copy** (the ChatGPT login, model-provider.md MP9): it runs from the login on
+  its own disk; saving a refreshed login to OpenBao (and reading it at start, if its disk is empty) fails
+  until the unseal, then catches up by itself within 10 minutes. Meanwhile the status page shows
+  model-provider's `saved_to_openbao: false`.
 
 ### 2. Power-on after a power cut (one-time BIOS setting)
 pve01 only starts by itself after a power cut if the BIOS says so: set **"Restore on AC Power
@@ -168,9 +169,9 @@ checks and smoke tests against the real services.
 4. Unseal OpenBao (this also activates the pending "no client-certificate prompt" setting).
 5. Re-run the deploy scripts of auth-service and file-management for their smoke tests (the
    pipeline's services get theirs on their next deploy).
-6. agent-service: within 10 minutes of the unseal, the status page shows its login
+6. model-provider: within 10 minutes of the unseal, the status page shows its login
    `saved_to_openbao: true`; if the login was over 6 hours old, its log shows "login refreshed" then
-   "login saved to OpenBao" (CP3's last open check).
+   "login saved to OpenBao".
 7. Record the date and anything that didn't come back here.
 
 ## Adding a new service

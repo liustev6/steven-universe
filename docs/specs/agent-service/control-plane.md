@@ -2,7 +2,7 @@
 
 **Status: live** (2026-11-17, CP3; designed 2026-11-13–16). Part of
 [agent-service](README.md). Related: [agent-runtime.md](agent-runtime.md) (protocol A),
-[model-access.md](model-access.md) (the auth broker), [sandbox-runner.md](sandbox-runner.md) (pods),
+[model-access.md](model-access.md) (the auth broker, now in [model-provider](../model-provider.md)), [sandbox-runner.md](sandbox-runner.md) (pods),
 [files-and-mounts.md](files-and-mounts.md) (later: files), [auth-service.md](../auth-service.md),
 [secrets-manager.md](../secrets-manager.md).
 
@@ -274,9 +274,9 @@ the session's id).
 
 The audience `api-service` gains `chat:read` and `chat:write`: the scopes its `/v1/agent/…` routes require.
 
-**OpenBao** (`infra/secrets-manager/tofu/main.tf`): role `agent-service` (`sub=service:agent-service`,
-10-minute tokens) with the policy `agent-service-login`: **read, create and update only**
-`kv/services/agent-service/codex_auth`. The PostgreSQL password (`kv/services/agent-service/postgres_password`)
+**OpenBao:** agent-service reads and writes nothing in OpenBao itself since model-provider.md CP2 2.4:
+its role `agent-service` and policy `agent-service-login` (which wrote `kv/services/agent-service/codex_auth`,
+its old login copy) are retired in 2.4e. The PostgreSQL password (`kv/services/agent-service/postgres_password`)
 is written by hand with `bao kv put` and delivered by the deployer (its read policies are generated
 from agent-service's manifest).
 

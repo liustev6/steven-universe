@@ -13,7 +13,7 @@ the component's spec is what's built.
 | 1 | Who runs sandboxes: sandbox-runner, a container on a dedicated VM, starting Docker sandboxes under gVisor | [sandbox-runner.md](sandbox-runner.md) |
 | 2 | Conversation history: PostgreSQL in the control plane owns history and memory; context is curated at session start; append-only within a session. **Built in CP3** (history, carry-over; no backups for now, C10); summaries and memory in CP7 | "Conversation history and cost" below |
 | 3 | The engine: the **Codex SDK** (OpenAI's `openai-codex`) runs the agent loop in the sandbox, replacing the Claude Agent SDK, so that your ChatGPT Pro subscription pays for the model | [agent-runtime.md](agent-runtime.md) |
-| 4 | Model access: your subscription's login lives only in a trusted **auth broker** in agent-service (one owner refreshes it; the durable copy is in OpenBao); sandboxes hold only a capability; personal use only. The gateway adds your token on the way out (route A, proven in milestone 1) | [model-access.md](model-access.md) |
+| 4 | Model access: your subscription's login lives only in a trusted **auth broker**, since 2026-12-03 in [model-provider](../model-provider.md) (one owner refreshes it; the durable copy is in OpenBao; until then in agent-service); sandboxes hold only a capability; personal use only. The gateway forwards to model-provider with agent-service's token, and model-provider adds your login on the way out (route A, proven in milestone 1) | [model-access.md](model-access.md) |
 
 **Milestones** (the build order as checkpoints: [tracker.md](tracker.md)):
 
@@ -75,11 +75,11 @@ agent loop and holds nothing worth stealing.**
  │ PostgreSQL: conversations, turns, memory              │       │ (narrowed, for files) │
  │ event log → protocol B to callers                     │       └───────────────────────┘
  │                                                       │       ┌─ OpenBao ─────────────┐
- │ ┌─ gateway: the only door out of a sandbox ─────────┐ │◀─────▶│ your ChatGPT login    │
- │ │ model:   capability → auth broker ────────────────┼─┼──┐    │ (refreshed copy),     │
- │ │          (your token, refreshed in one place)     │ │  │    │ other keys            │
+ │ ┌─ gateway: the only door out of a sandbox ─────────┐ │       │ your ChatGPT login    │
+ │ │ model:   capability → agent-service's token ──────┼─┼──┐    │ (model-provider's),   │
+ │ │          (your login stays in model-provider)     │ │  │    │ other keys            │
  │ │ tools:   capability → MCP servers (their keys)    │ │  │    └───────────────────────┘
- │ │ files:   capability → T2 ─────────────────────────┼─┼─┐└──▶ OpenAI
+ │ │ files:   capability → T2 ─────────────────────────┼─┼─┐└──▶ model-provider (CT 112) ──▶ OpenAI
  │ │ runtime: turns in, events out                     │ │ │
  │ └───────────────────────▲───────────────────────────┘ │ └───▶ file-management ──▶ RustFS
  └──────────┬──────────────┼─────────────────────────────┘
@@ -102,7 +102,7 @@ agent loop and holds nothing worth stealing.**
 |---|---|---|
 | Session lifecycle, profile, policy | **agent-service** | — |
 | Who is asking | **auth-service** (T1); files use the narrowed T2 | — |
-| Model access (your subscription) | **the gateway + the auth broker**; the login's durable copy in **OpenBao** ([model-access.md](model-access.md)) | the capability |
+| Model access (your subscription) | **the gateway**, then **model-provider** with the auth broker (since 2026-12-03); the login's durable copy in **OpenBao** ([model-access.md](model-access.md), [model-provider.md](../model-provider.md)) | the capability |
 | Sandbox start, warm pool, teardown | **sandbox-runner** | — |
 | Isolation | **gVisor** (the host) and the **egress proxy** (the network) | — |
 | File reads | the **mounter** → gateway → **file-management** | a read-only folder |
@@ -203,7 +203,7 @@ session capability and the pod's `X-Sandbox-Id`:
 | Route | What | Status |
 |---|---|---|
 | `GET /v1/runtime/turns`, `POST /v1/runtime/events` | the runtime's long poll, and its events (protocol A) | built |
-| `/model/…` (OpenAI's Responses API) | your subscription's token added (the auth broker); the profile's model and token budget enforced | built |
+| `/model/…` (OpenAI's Responses API) | forwarded to model-provider with agent-service's token (model-provider adds your login); the profile's model and token budget enforced | built |
 | `/mcp` (streamable HTTP MCP) | the session's tools, fixed at its start (the owner's grant, narrowed by the profile's optional `mcp_tools`), forwarded to tools-service with a token exchanged for the owner (`pi/end_conversation` included: a tools-service tool granted to pi-server); tool budgets; later confirmations (`POST /v1/sessions/{id}/confirmations/{call_id}` on the callers' side). [tools.md](tools.md) | CP5 |
 | `/dav/…` (WebDAV reads, for the mounter); `PUT`/`DELETE /files/<bucket>/<key>` (`sfsync`) | file-management with the session's narrowed token ([files-and-mounts.md](files-and-mounts.md)) | `/dav` CP6 (6.5); `/files` 6.7 |
 
@@ -347,8 +347,8 @@ summaries and memory.
 | api-service → agent-service, sandbox-runner `/v1/status` | api-service's own token, `status:read` | the service | for the public status page |
 | agent-service → sandbox-runner | agent-service's token, `aud=sandbox-runner` | the runner | claim, release, list |
 | a runtime → agent-service's gateway | the session's **capability** (256 bits, in the session file) **and** the pod's `X-Sandbox-Id` | the gateway: the capability's hash, then the pod | the capability is useless from another pod (C7) |
-| agent-service's gateway → OpenAI | **your ChatGPT login** (the auth broker) | OpenAI | swapped in at the gateway; no sandbox ever holds it (MA1) |
-| agent-service → OpenBao | its token, `aud=secrets-manager` → OpenBao role `agent-service` | OpenBao | **the one exception:** the only service that **writes** to OpenBao, and only one path, its login (`kv/services/agent-service/codex_auth`, C11). Every other service's secrets reach it only through the deployer |
+| agent-service's gateway → model-provider | agent-service's token, `aud=model-provider`, grant `chatgpt/`; `X-Model-Caller`, `X-Model-Session` | model-provider | the capability stops at the gateway; no sandbox ever holds a login (MA1) |
+| model-provider → OpenAI | **your ChatGPT login** (the auth broker, model-provider.md MP9) | OpenAI | swapped in at model-provider, since 2026-12-03 (before: at the gateway) |
 
 **Why the gateway trusts the proxy's `X-Sandbox-Id`:** a sandbox can't reach the gateway except
 through its own pod's proxy. Its network is internal (`inhibit_ipv4`, no route out), and VM 200's

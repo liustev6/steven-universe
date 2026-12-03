@@ -130,11 +130,12 @@ for name, s in sorted(p["services"].items()):
     if name == "sandbox-runner":
         warm = sum(1 for x in d.get("pods", []) if x["state"] == "warm")
         note = f"{warm} warm pod(s)"
-    if name == "agent-service" and d.get("login"):
-        login = d["login"]
-        note = f"login: signed in={login['signed_in']}, saved to OpenBao={login['saved_to_openbao']}"
-        if d.get("stopped"):
-            note = "stopped (the kill switch is on); " + note
+    if name == "agent-service" and d.get("stopped"):
+        note = "stopped (the kill switch is on)"
+    if name == "model-provider":
+        login = ((d.get("connections") or {}).get("chatgpt") or {}).get("credential") or {}
+        if login:
+            note = f"ChatGPT login: signed in={login.get('signed_in')}, saved to OpenBao={login.get('saved_to_openbao')}"
     mark = f"{G}✓" if s["ok"] else f"{R}✗"
     print(f"  {mark}{N} {name:<16} {note}")
 print("  everything ok" if p["ok"] else "  NOT everything is ok: see above")
@@ -143,9 +144,9 @@ PY
 page | python3 -c "$SUMMARY"
 
 # ---- 5. the login's copy in OpenBao ------------------------------------------------------------------
-step "5/5 agent-service's login, saved to OpenBao again (it catches up within 10 minutes of the unseal)"
+step "5/5 the ChatGPT login (model-provider's), saved to OpenBao again (it catches up within 10 minutes of the unseal)"
 for i in $(seq 1 67); do
-    saved="$(page | json 'd["services"]["agent-service"]["details"]["login"]["saved_to_openbao"]' 2>/dev/null)"
+    saved="$(page | json 'd["services"]["model-provider"]["details"]["connections"]["chatgpt"]["credential"]["saved_to_openbao"]' 2>/dev/null)"
     [ "$saved" = True ] && break
     [ "$i" = 1 ] && echo "  waiting (Ctrl-C is fine: it catches up on its own)…"
     sleep 10

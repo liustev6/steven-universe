@@ -12,7 +12,7 @@ route was chosen. Part of
 
 ## What it is
 Every session's model calls are paid by **your ChatGPT Pro subscription**, not an API key, and your
-login **never enters a sandbox**. One trusted process in agent-service, the **auth broker**, holds the
+login **never enters a sandbox**. One trusted process, the **auth broker** (in agent-service until 2026-12-03, now in model-provider), holds the
 login and keeps it fresh; the gateway uses it on the way out.
 
 ```
@@ -38,7 +38,7 @@ the gateway.
 | ID | Decision | Why |
 |---|---|---|
 | MA1 | **No subscription token in a sandbox,** neither the access token nor the refresh token. A sandbox holds only its session capability (README G3). | Code in the sandbox may be compromised; a stolen refresh token is your whole account for 30 days. |
-| MA2 | **One trusted owner refreshes the login:** the auth broker in agent-service. Codex refreshes it (the SDK's account refresh), never our own call to the token endpoint. | OpenAI: "Use one `auth.json` per runner or per serialized workflow stream" and "Do not share the same file across concurrent jobs or multiple machines". Each refresh issues a new refresh token, so a second copy would break the first. |
+| MA2 | **One trusted owner refreshes the login:** the auth broker (agent-service's until 2026-12-03, model-provider's since: model-provider.md MP9). Codex refreshes it (the SDK's account refresh), never our own call to the token endpoint. | OpenAI: "Use one `auth.json` per runner or per serialized workflow stream" and "Do not share the same file across concurrent jobs or multiple machines". Each refresh issues a new refresh token, so a second copy would break the first. |
 | MA3 | **OpenBao keeps the durable copy,** written by agent-service after every refresh (`secret/agent-service/codex-auth`, a new policy allowing agent-service to write it). It is **not** injected at deploy time. | The bundle changes on every refresh, so a deploy-time copy would go stale; a rebuilt host restores the latest bundle instead of needing a new login. |
 | MA4 | **The login is one-time and by device code:** `codex login --device-auth`, approved on your phone. If a refresh ever fails (revoked, or unused for 30 days), the model route answers `503`, agent-service alerts you, and a re-login prints a new device code. | OAuth needs your consent once by design; everything after that is automatic. |
 | MA5 | **Personal use only.** The subscription is used only for you: your own services and apps, running as your account. If agent-service ever serves another person, it switches to an API key (route D) or to each user's own login (route C). | ChatGPT plans are personal; sharing one across people is account sharing. |

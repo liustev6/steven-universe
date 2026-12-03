@@ -156,7 +156,7 @@ Codex runs in the dev gateway itself with the cached login, and the runtime rela
 |---|---|---|
 | Who starts the sandbox | you: `docker compose` (dev/) | sandbox-runner (warm pool, gVisor) |
 | Gateway | the dev gateway: one session, one profile file, `POST /dev/turns` for you, streaming the events back | agent-service's gateway (profiles from git, sessions, tools, files) |
-| Model credential | **your ChatGPT Pro login**, made once by device code, in `dev/secrets/` on the dev gateway's side, never in the container | agent-service's auth broker, with the durable copy in OpenBao ([model-access.md](model-access.md)) |
+| Model credential | **your ChatGPT Pro login**, made once by device code, in `dev/secrets/` on the dev gateway's side, never in the container | the auth broker, with the durable copy in OpenBao ([model-access.md](model-access.md)): agent-service's from CP3, model-provider's since 2026-12-03 |
 | How you call it | `agent-dev ask "…"` (LAN or Tailscale; a dev token on the dev gateway) | pi-server, then the phone through api-service |
 | Network | the container on a Docker network that reaches only the dev gateway | the egress proxy (sandbox-runner R5) |
 
