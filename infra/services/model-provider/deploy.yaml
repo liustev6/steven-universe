@@ -4,7 +4,7 @@
 # Spec: docs/specs/model-provider.md.
 service: model-provider
 host: models-host
-pipeline: false                        # by hand until its first deploy (CP1 1.5), then the pipeline
+pipeline: true                         # since 2026-12-03, after its first hand deploys (model-provider.md CP1 1.5)
 wave: 1
 code: python/services/model-provider
 libs: [service-auth]                   # in the image (its Dockerfile copies it; CI checks)
