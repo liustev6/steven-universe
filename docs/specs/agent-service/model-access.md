@@ -4,7 +4,8 @@
 broker is part of agent-service on CT 107: [control-plane.md](control-plane.md) "The auth broker").
 Your login is on CT 107 and in OpenBao only; it's refreshed by Codex when the login itself is 6 hours
 old, and each refresh is saved to OpenBao. The milestone-1 sections below are the record of how the
-route was chosen. Part of
+route was chosen. **Proposed (2026-12-02):** the broker moves to its own service with the other model credentials,
+[model-provider.md](../model-provider.md); this spec's decisions MA1–MA6 carry over there. Part of
 [agent-service](README.md). Related: [agent-runtime.md](agent-runtime.md),
 [secrets-manager.md](../secrets-manager.md).
 
