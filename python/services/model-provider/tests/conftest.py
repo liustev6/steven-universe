@@ -22,7 +22,8 @@ from service_auth.verifier import JWKSCache, TokenVerifier
 
 from app.api import create_app
 from app.connections import Connection
-from app.credentials import ChatGPTLogin, TokenFile
+from app.claude.token import TokenFile
+from app.openai.login import ChatGPTLogin
 
 ISSUER = "https://auth.test"
 ACCESS_TOKEN = "chatgpt-access-token-0123456789"

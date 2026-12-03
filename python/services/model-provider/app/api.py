@@ -29,14 +29,14 @@ from starlette.background import BackgroundTask
 
 from app import access
 from app.connections import Connection
-from app.credentials import Credential, NotSignedIn
-from app.protocols import OPENAI_RESPONSES, PROTOCOLS, Protocol, request_headers
+from app.credential import Credential, NotSignedIn
+from app.protocol import Protocol, request_headers
+from app.providers import FALLBACK, PROTOCOLS
 
 logger = logging.getLogger(__name__)
 audit = logging.getLogger("model_provider.audit")
 
 AUDIENCE = "model-provider"
-PLAN_HEADERS = ("x-codex-", "anthropic-ratelimit-unified-")   # the plans' windows: figures, never secrets
 
 
 @dataclass
@@ -128,10 +128,11 @@ def create_app(connections: dict[str, Connection], credentials: dict[str, Creden
     async def relay(connection: str, path: str, request: Request):
         started = time.monotonic()
         conn = connections.get(connection)
-        proto: Protocol = PROTOCOLS[conn.protocol] if conn else OPENAI_RESPONSES
+        proto: Protocol = PROTOCOLS[conn.protocol] if conn else FALLBACK
         record = {"connection": connection, "path": f"/{path}", "client": None,
                   "caller": request.headers.get("x-model-caller"), "session": request.headers.get("x-model-session"),
-                  "agent_session": request.headers.get("x-claude-code-session-id"), "model": None}
+                  "agent_session": request.headers.get(proto.agent_session_header) if proto.agent_session_header
+                  else None, "model": None}
 
         def refused(status: int, kind: str, message: str, headers: dict[str, str] | None = None) -> JSONResponse:
             if conn:
@@ -186,7 +187,7 @@ def create_app(connections: dict[str, Connection], credentials: dict[str, Creden
         c = counts[connection]
         c.requests += 1
         for k, v in resp.headers.items():
-            if k.lower().startswith(PLAN_HEADERS):
+            if proto.is_plan_header(k):
                 c.plan[k.lower()] = v
         reader = proto.usage()
         reader.start(resp.headers.get("content-type", ""))

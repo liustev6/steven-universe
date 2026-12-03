@@ -1,8 +1,9 @@
 """model-provider's process (model-provider.md): one listener, container 8443 (host 443).
 
 At start: the connections (connections.yaml), one kept-alive upstream pool and one credential each,
-then the ChatGPT login read from its owner's OpenBao copy (in the background: a sealed OpenBao
-mustn't keep the service down; requests until then answer 503 in their protocol).
+made by its provider (app/providers.py), then each credential's background work (`run()`: the ChatGPT
+login is read and followed; a sealed OpenBao mustn't keep the service down, and requests until then
+answer 503 in their protocol). Nothing here is specific to a provider.
 """
 
 from __future__ import annotations
@@ -18,9 +19,10 @@ from service_auth import TokenClient
 from service_auth.fastapi_auth import ServiceAuth
 
 from app import connections as conns
+from app import providers
 from app.api import AUDIENCE, create_app
 from app.config import Settings
-from app.credentials import ChatGPTLogin, Credential, OpenBaoReader, TokenFile
+from app.credential import Credential
 
 logger = logging.getLogger("app.main")
 
@@ -36,19 +38,8 @@ class Listener(uvicorn.Server):
 async def serve(settings: Settings) -> None:
     connections = conns.load(settings.CONNECTIONS_FILE)
     tokens = TokenClient.from_env()                    # SERVICE_AUTH_ISSUER, _CLIENT_ID, _CLIENT_SECRET_FILE
-    readers: list[OpenBaoReader] = []
-    followers: list[ChatGPTLogin] = []
-    credentials: dict[str, Credential] = {}
-    for c in connections.values():
-        if c.credential == "chatgpt-login":
-            reader = OpenBaoReader(settings.BAO_ADDR, settings.CHATGPT_LOGIN_PATH, tokens, role=settings.BAO_ROLE)
-            login = ChatGPTLogin(reader, reread_every=settings.LOGIN_REREAD_SECONDS,
-                                 reread_min=settings.LOGIN_REREAD_MIN_SECONDS)
-            readers.append(reader)
-            followers.append(login)
-            credentials[c.name] = login
-        else:
-            credentials[c.name] = TokenFile(c.token_file)
+    credentials: dict[str, Credential] = {
+        c.name: providers.CREDENTIALS[c.credential](c, settings, tokens) for c in connections.values()}
     timeout = httpx.Timeout(settings.CONNECT_TIMEOUT_SECONDS, read=settings.READ_TIMEOUT_SECONDS)
     upstreams = {name: httpx.AsyncClient(timeout=timeout, limits=httpx.Limits(max_keepalive_connections=20),
                                          headers={"user-agent": "steven-universe-model-provider"})
@@ -68,8 +59,7 @@ async def serve(settings: Settings) -> None:
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop)
-    background = [asyncio.create_task(f.read(), name="login read") for f in followers]
-    background += [asyncio.create_task(f.follow(), name="login follow") for f in followers]
+    background = [asyncio.create_task(cred.run(), name=f"{name} credential") for name, cred in credentials.items()]
     try:
         await server.serve()
     finally:
@@ -77,8 +67,8 @@ async def serve(settings: Settings) -> None:
             t.cancel()
         for client in upstreams.values():
             await client.aclose()
-        for reader in readers:
-            await reader.aclose()
+        for cred in credentials.values():
+            await cred.aclose()
         await tokens.aclose()
         logger.info("stopped")
 

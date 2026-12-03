@@ -14,7 +14,7 @@ from service_auth.verifier import JWKSCache, TokenVerifier
 
 from app.api import create_app
 from app.connections import Connection
-from app.credentials import ChatGPTLogin
+from app.openai.login import ChatGPTLogin
 from tests.conftest import (ACCESS_TOKEN, ISSUER, NEW_ACCESS_TOKEN, SECRETS, FakeIssuer, FakeStore,
                             messages_stream, responses_stream)
 

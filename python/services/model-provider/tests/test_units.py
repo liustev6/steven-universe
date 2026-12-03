@@ -9,9 +9,14 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import connections
-from app.credentials import ChatGPTLogin, NotSignedIn, OpenBaoReader, StoreError, TokenFile
-from app.protocols import MessagesUsage, ResponsesUsage, request_headers
+from app import connections, providers
+from app.claude.messages import MessagesUsage
+from app.claude.token import TokenFile
+from app.credential import NotSignedIn
+from app.openai.login import ChatGPTLogin
+from app.openai.responses import ResponsesUsage
+from app.openbao import OpenBaoReader, StoreError
+from app.protocol import request_headers
 from tests.conftest import ACCESS_TOKEN, NEW_ACCESS_TOKEN, Clock, FakeStore, messages_stream, responses_stream, run
 
 INFRA = Path(__file__).resolve().parents[4] / "infra/services/model-provider/connections.yaml"
@@ -201,3 +206,40 @@ def test_a_token_file_connection():
 def test_bad_connections_are_refused(data):
     with pytest.raises(connections.ConfigError):
         connections.parse(data)
+
+
+# ---- the providers' registry --------------------------------------------------------------------------
+def test_each_credential_kind_is_made_by_its_provider(tmp_path):
+    from types import SimpleNamespace
+    settings = SimpleNamespace(BAO_ADDR="https://bao.test", CHATGPT_LOGIN_PATH="services/agent-service/codex_auth",
+                               BAO_ROLE="model-provider", LOGIN_REREAD_SECONDS=300, LOGIN_REREAD_MIN_SECONDS=10)
+    chatgpt = connections.Connection("chatgpt", "openai-responses", "https://x", "chatgpt-login")
+    claude = connections.Connection("claude", "anthropic-messages", "https://y", "token-file", tmp_path / "t")
+    login = providers.CREDENTIALS["chatgpt-login"](chatgpt, settings, Tokens())
+    assert isinstance(login, ChatGPTLogin) and isinstance(login.store, OpenBaoReader)
+    assert login.store.path == "services/agent-service/codex_auth"
+    token = providers.CREDENTIALS["token-file"](claude, settings, Tokens())
+    assert isinstance(token, TokenFile) and token.path == tmp_path / "t"
+    run(login.aclose())
+    run(token.run())
+    assert set(providers.CREDENTIALS) == set(connections.CREDENTIALS)
+    assert set(providers.PROTOCOLS) == set(connections.PROTOCOLS) == {"openai-responses", "anthropic-messages"}
+
+
+def test_the_login_reads_at_start_then_follows():
+    import asyncio
+
+    async def scenario():
+        store = FakeStore()
+        login = ChatGPTLogin(store, reread_every=0.01)
+        task = asyncio.create_task(login.run())
+        await asyncio.sleep(0.05)
+        task.cancel()
+        return store.loads, login.status()["signed_in"]
+
+    loads, signed_in = run(scenario())
+    assert signed_in and loads >= 2
+
+
+def test_the_process_module_imports():
+    import app.main  # noqa: F401  (its wiring is provider-agnostic: providers.CREDENTIALS)

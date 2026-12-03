@@ -20,8 +20,10 @@ from pathlib import Path
 
 import yaml
 
-PROTOCOLS = ("openai-responses", "anthropic-messages")
-CREDENTIALS = ("chatgpt-login", "token-file")
+from app import providers
+
+PROTOCOLS = tuple(providers.PROTOCOLS)
+CREDENTIALS = tuple(providers.CREDENTIALS)
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 RESERVED = {"v1", "health"}                                # model-provider's own routes
 

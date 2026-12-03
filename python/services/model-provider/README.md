@@ -28,9 +28,16 @@ Refusals of our own are in the connection's protocol (OpenAI's `{"error": {...}}
 `{"type": "error", ...}`): 401, 403 (a model outside the grant: never 429, which both agents retry),
 404, 413, 502, 503 (not signed in), 504. Upstream errors are relayed unmodified.
 
-**Code:** `app/api.py` (the routes and the relay), `app/access.py` (the decision),
-`app/protocols.py` (per protocol: header rules, refusal shape, usage reader), `app/credentials.py`
-(the followed login, the OpenBao reader, the token file), `app/connections.py`, `app/main.py`.
+**Code:** one folder per provider, everything specific to it; the rest knows no provider.
+
+| Where | What |
+|---|---|
+| `app/openai/` | `responses.py`: Codex's protocol (header rules, refusal shape, usage reader); `login.py`: your ChatGPT login (CP1 follows it; CP2's broker lands here) |
+| `app/claude/` | `messages.py`: Claude Code's protocol; `token.py`: your Claude plan's setup-token |
+| `app/providers.py` | the one list of providers, by the names `connections.yaml` uses |
+| `app/protocol.py`, `app/credential.py` | what every protocol and credential has (the base classes, the headers never sent upstream) |
+| `app/api.py`, `app/access.py` | the routes and the relay; the grant decision |
+| `app/openbao.py`, `app/connections.py`, `app/config.py`, `app/main.py` | OpenBao (read-only), connections.yaml, settings, the process |
 
 **Develop:**
 
