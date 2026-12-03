@@ -41,9 +41,22 @@ class UsageReader:
         self.usage: dict[str, int] = {}
 
     def start(self, content_type: str) -> None:
-        self._sse = content_type.split(";")[0].strip().lower() == "text/event-stream"
+        """Event stream or JSON, by the content type; without one (ChatGPT's Codex endpoint sends none),
+        by the first bytes: `{` or `[` is JSON, anything else server-sent events."""
+        kind = content_type.split(";")[0].strip().lower()
+        if kind == "text/event-stream":
+            self._sse = True
+        elif kind == "application/json" or kind.endswith("+json"):
+            self._sse = False
+        else:
+            self._sse = None
 
     def feed(self, chunk: bytes) -> None:
+        if self._sse is None:
+            first = chunk.lstrip()
+            if not first:                                  # only whitespace so far: nothing to read yet
+                return
+            self._sse = not first.startswith((b"{", b"["))
         if self._sse is False:
             if len(self._body) < 1 << 20:                  # a JSON body's usage: kept up to 1 MiB
                 self._body += chunk

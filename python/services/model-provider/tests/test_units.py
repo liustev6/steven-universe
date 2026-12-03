@@ -243,3 +243,21 @@ def test_the_login_reads_at_start_then_follows():
 
 def test_the_process_module_imports():
     import app.main  # noqa: F401  (its wiring is provider-agnostic: providers.CREDENTIALS)
+
+
+# ---- ChatGPT's Codex endpoint: no content type (seen 2026-12-03) ---------------------------------------
+@pytest.mark.parametrize("content_type", ["", "application/octet-stream"])
+def test_a_stream_without_its_content_type_is_still_read(content_type):
+    data = b"".join(responses_stream())
+    assert read(ResponsesUsage(), [b"\n", data[:9], data[9:]], content_type)["total_tokens"] == 120
+
+
+def test_a_json_body_without_its_content_type_is_still_read():
+    body = json.dumps({"usage": {"input_tokens": 3, "output_tokens": 4}}).encode()
+    assert read(MessagesUsage(), [b"  ", body], "")["total_tokens"] == 7
+
+
+def test_only_the_plans_figures_are_plan_headers():
+    from app.openai.responses import RESPONSES
+    assert RESPONSES.is_plan_header("X-Codex-Primary-Used-Percent") and RESPONSES.is_plan_header("x-codex-plan-type")
+    assert not RESPONSES.is_plan_header("x-codex-turn-state")

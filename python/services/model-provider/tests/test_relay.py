@@ -322,3 +322,14 @@ def test_a_caller_hanging_up_closes_the_upstream_stream():
         await asyncio.wait_for(closed.wait(), timeout=5)
 
     asyncio.run(scenario())
+
+
+def test_chatgpts_stream_without_a_content_type_is_metered(rig, caplog):
+    caplog.set_level(logging.INFO)
+    rig.chatgpt.headers = {"x-codex-primary-used-percent": "1", "x-codex-turn-state": "gAAAA-opaque"}
+    r = rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
+    assert r.status_code == 200 and r.content == b"".join(responses_stream())
+    (line,) = audits(caplog)
+    assert line["usage"]["total_tokens"] == 120
+    plan = rig.client.get("/v1/status", headers=rig.auth(scope="status:read")).json()["connections"]["chatgpt"]["plan"]
+    assert plan == {"x-codex-primary-used-percent": "1"}
