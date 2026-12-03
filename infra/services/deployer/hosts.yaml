@@ -34,3 +34,7 @@ hosts:
     address: 192.168.50.116
     user: root
     host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMxHvZC8NMgiFR7SX6CvRsFzwyD4tBH87V6Ses1AjVcI"
+  models-host:                         # CT 112: runs model-provider (model-provider.md CP1 1.5)
+    address: 192.168.50.129
+    user: root
+    host_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOt/FGTzhs3pLeMWc9beEqclj8lAOxZfjLg4sYSV7L8W"
