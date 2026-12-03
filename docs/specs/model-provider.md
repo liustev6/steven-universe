@@ -17,13 +17,13 @@ request and its stream untouched:
 
 It replaces the auth broker inside agent-service. agent-service's gateway keeps its job at the
 sandbox's door (pairing, the profile's model, the turn's budget), and its model route now forwards to
-model-provider instead of OpenAI. Other services can use the models too: doppelwerk (CT 111), the
-code reviewer, is the next caller.
+model-provider instead of OpenAI. Other services can use the models too, each with its own token and
+grant: the playground (CT 110) is one.
 
 ```
  sandbox: Codex ──Responses──▶ gateway /model (CT 107) ──Responses + agent-service's token──┐
           (later Claude Code ──Messages──▶ the same door)                                    │
- doppelwerk (CT 111): Claude Code or Codex ──its protocol + doppelwerk's token────────────┐  │
+ the playground (CT 110): experiments ──its protocol + the playground's token─────────────┐  │
                                                                                           ▼  ▼
  ┌─ model-provider (CT 112, models.lan.liustev6.ca) ─────────────────────────────────────────────┐
  │  token ok? grant covers <connection>/<model>?  (auth-service token, aud=model-provider)       │
@@ -43,15 +43,15 @@ and the usage in the stream, as the gateway does today.
 |---|---|
 | **Connection** | One provider account with one credential and one protocol: `chatgpt` (your ChatGPT plan, Responses, upstream `chatgpt.com/backend-api/codex`) and `claude` (your Claude plan, Messages, upstream `api.anthropic.com`). Later perhaps `openai` (an OpenAI API key) or a local model. Defined in `connections.yaml`, reviewed in git |
 | **Protocol** | The wire format of a connection: `openai-responses` or `anthropic-messages`. It decides what model-provider reads (the model, the usage) and how it words a refusal |
-| **Caller** | A service with an auth-service client and a grant at `model-provider`: agent-service, doppelwerk |
+| **Caller** | A service with an auth-service client and a grant at `model-provider`: agent-service, the playground |
 | **Model location** | `<connection>/<model>`, what a grant names: `chatgpt/gpt-5.5`; `chatgpt/` = every model of the connection |
 
 ## Decisions
 | ID | Decision | Why |
 |---|---|---|
-| MP1 | **A standalone service on its own LXC** (CT 112, `models.lan.liustev6.ca`, port 443, LAN only), deployed by the pipeline. It's the only process that holds a model credential or calls a model provider. agent-service's broker moves here and is deleted from agent-service | A login has one owner (MA2), and more than one service now needs models: a second copy of the ChatGPT login (in doppelwerk) would break the first at its next refresh. The credentials leave the control plane |
+| MP1 | **A standalone service on its own LXC** (CT 112, `models.lan.liustev6.ca`, port 443, LAN only), deployed by the pipeline. It's the only process that holds a model credential or calls a model provider. agent-service's broker moves here and is deleted from agent-service | A login has one owner (MA2), and more than one service now needs models: a second copy of the ChatGPT login (in another service) would break the first at its next refresh. The credentials leave the control plane |
 | MP2 | **Native pass-through per connection, no translation.** `/{connection}/{path}` is relayed to the connection's upstream + `/{path}`: Codex's `base_url` is `https://models.lan.liustev6.ca/chatgpt` (it calls `/chatgpt/responses`); Claude Code's `ANTHROPIC_BASE_URL` is `https://models.lan.liustev6.ca/claude` (it calls `/claude/v1/messages`). Each agent is paired with a connection that speaks its protocol | Each agent is tuned to its own model's protocol, and translation loses what makes it work: Codex's encrypted reasoning items and freeform `apply_patch` tool, Claude's signed thinking blocks, prompt caching, beta headers. Nothing to translate means nothing to keep in step with two moving APIs |
-| MP3 | **Callers authenticate with auth-service tokens** (`aud=model-provider`, `Authorization: Bearer`, the receiver side of service-auth): scope `models:call`; which models, as `authorization_details` of a new type **`model_access`** (RFC 9396; action `call`, prefix locations `<connection>/<model>`). An allowlist, checked by model-provider: a token without a `model_access` detail calls no model, never all. (Not auth-service's `requires_details`: it would refuse api-service's `status:read` grant, which names no model and needs none) | The same mechanism as every service here (A5), reviewed in `policy.yaml`. The connection is part of the location, so "agent-service may use your ChatGPT plan, doppelwerk only Claude" is one line each |
+| MP3 | **Callers authenticate with auth-service tokens** (`aud=model-provider`, `Authorization: Bearer`, the receiver side of service-auth): scope `models:call`; which models, as `authorization_details` of a new type **`model_access`** (RFC 9396; action `call`, prefix locations `<connection>/<model>`). An allowlist, checked by model-provider: a token without a `model_access` detail calls no model, never all. (Not auth-service's `requires_details`: it would refuse api-service's `status:read` grant, which names no model and needs none) | The same mechanism as every service here (A5), reviewed in `policy.yaml`. The connection is part of the location, so "agent-service may use your ChatGPT plan, the playground only Claude" is one line each |
 | MP4 | **Grants are per calling service, not per end caller.** agent-service calls with **its own** token, not one exchanged for the turn's caller (unlike tools and files, TL4). Who asked is passed along for the record only: `X-Model-Caller` (the session's owner, e.g. `service:pi-server`) and `X-Model-Session`, logged, never checked | A turn can run for longer than its caller's 10-minute token (A4): a research or file task's model calls would fail half-way through, which is acceptable for an occasional tool call but not for the model. Which caller may use which model is agent-service's decision, by profile (MP14) |
 | MP5 | **The model is checked against the grant on every request:** the top-level `model` of a JSON body (both protocols put it there). A body it can't read (not JSON, compressed) is refused when the request has one. A request without a body (`GET /chatgpt/models`) needs any grant on its connection | The grant is real only if the body can't name another model. Fails closed, as the gateway's pin does today |
 | MP6 | **Refusals in the caller's protocol,** so the agent shows them instead of a parse error: OpenAI's `{"error": {...}}` on Responses connections, Anthropic's `{"type": "error", "error": {...}}` on Messages ones; **403, never 429** (both agents retry a 429). Its own routes (`/v1/…`) use RFC 9457 problem details, like the other services | An agent that can't read a refusal retries or hangs; one that reads it can say why it stopped |
@@ -61,7 +61,7 @@ and the usage in the stream, as the gateway does today.
 | MP10 | **Personal use only** (MA5): the subscriptions pay only for your own services and apps, as your account. A service that would serve another person gets an API-key connection instead | Plans are personal; sharing one is account sharing |
 | MP11 | **Streams are relayed without buffering**, over one kept-alive connection pool per upstream; the client's disconnect closes the upstream request. Budget: **≤ 5 ms added at the median** (one LAN hop and TLS), measured before the gateway switches over | Every voice turn pays this hop. The model's own first token is 1–2 s; the hop must stay invisible next to it |
 | MP12 | **The `claude` connection uses your own Claude subscription** (your decision, 2026-12-02): the one-year token `claude setup-token` makes, signed in as you, kept as a static deploy secret (MP9) and sent as `Authorization: Bearer` upstream. **Only for your own personal, non-commercial prototypes** (MP10), and **only for the unmodified Claude Code binary** as the client: a grant on `claude/` goes only to callers that run Claude Code. **No API-key route is planned:** if Anthropic rules this use out, the `claude` connection is removed (its grants, its secret, its route), not replaced ("Claude's credential" below) | The point is convenience: your own Claude usage, from your own prototypes, as ChatGPT's plan already serves Codex. The token needs no refresh: one secret a year, nothing like the ChatGPT login's rotation. Anthropic's terms are written for products and other people's credentials; this is one person, their own account, their own lab. The risk that their wording reaches further is yours to take |
-| MP13 | **No firewall for now** (your decision, 2026-12-02): CT 112 is reachable from the LAN like the other services; every call still needs an auth-service token with a grant, and sandboxes can't reach it (VM 200's firewall, R5). Was: a Proxmox firewall letting in only its callers | Keep it simple while the callers change (agent-service, the playground, later doppelwerk); the grant is the access control. Revisit if it ever holds a credential worth a second wall, or a caller outside the LAN appears |
+| MP13 | **No firewall for now** (your decision, 2026-12-02): CT 112 is reachable from the LAN like the other services; every call still needs an auth-service token with a grant, and sandboxes can't reach it (VM 200's firewall, R5). Was: a Proxmox firewall letting in only its callers | Keep it simple while the callers change (agent-service, the playground); the grant is the access control. Revisit if it ever holds a credential worth a second wall, or a caller outside the LAN appears |
 | MP14 | **agent-service picks the connection by profile:** a profile names its `engine` (`codex` today; `claude-code` once agent-runtime has it) and its `connection` (`chatgpt` today), which must speak the engine's protocol (checked when profiles load). Which caller may use which profile stays as it is (any `chat:write` caller, any profile); per-caller profiles are a later agent-service change | The engine and the connection come in pairs (MP2); the profile is already where the model is pinned (G5, G9) |
 
 ## API
@@ -82,15 +82,15 @@ phone, saved to OpenBao at once. `… python -m app.openai status` shows it (nev
 |---|---|---|
 | sandbox → gateway `/model` | the session capability + `X-Sandbox-Id` (C7) | the gateway: the session, the profile's model, the turn's budget |
 | gateway → model-provider | agent-service's token: `aud=model-provider`, `models:call`, `model_access` `chatgpt/` (later `claude/`); `X-Model-Caller`, `X-Model-Session` for the record | model-provider: signature, audience, the grant against the body's model |
-| doppelwerk → model-provider | doppelwerk's own token, its grant (e.g. `claude/`) | the same |
+| playground → model-provider | the playground's own token, its grant (`chatgpt/`) | the same |
 | model-provider → OpenAI | your ChatGPT access token, `chatgpt-account-id` | OpenAI |
 | model-provider → Anthropic | your `claude setup-token` token, `Authorization: Bearer` (MP12) | Anthropic |
 | api-service → model-provider | api-service's token, `status:read` | model-provider |
 
 **An agent never holds the auth-service token.** Inside a sandbox it holds the capability (G3), and
-the gateway adds agent-service's token. A service that runs an agent on its own host (doppelwerk)
-adds its token the same way, by a local relay or a helper the agent calls for each request
-(Open questions), so a 10-minute token never has to outlive its run.
+the gateway adds agent-service's token. A service that ran an agent on its own host would add its
+token the same way, by a local relay or a helper the agent calls for each request, so a 10-minute token
+never has to outlive its run (not planned: Q2).
 
 **Policy** (`infra/services/auth-service/policy.yaml`, deployed by hand with auth-service):
 ```yaml
@@ -113,15 +113,9 @@ clients:
   api-service:
     grants:
       model-provider: {scopes: [status:read]}
-  model-provider:                      # CP1: reads agent-service's login copy from OpenBao
+  model-provider:                      # its own login in OpenBao (MP9)
     grants:
       secrets-manager: {scopes: [secrets:read]}
-  doppelwerk:                          # when it's onboarded, with the connections it should use
-    grants:
-      model-provider:
-        scopes: [models:call]
-        authorization_details:
-          - {type: model_access, actions: [call], locations: ["claude/"]}
 ```
 The `smoke-test` client gets `models:call` on nothing it would pay for: its smoke test checks a
 refused model (403 in the protocol's shape) and `/v1/connections`, never a real model call (A15:
@@ -211,11 +205,10 @@ measured results moved into the decisions. **Status:** ✅ done · 🟡 in progr
 | 1 | ✅ 2026-12-03 | **model-provider with the `chatgpt` connection, beside agent-service:** CT 112, the service, the policy; the login only **followed** (read from agent-service's OpenBao copy, never refreshed here), so agent-service stays the login's one owner | does a relay keep Codex's protocol intact, fast enough, with grants that hold? | a real Responses stream through model-provider with agent-service's token, byte-identical to the direct one; added latency measured against MP11 (≤ 5 ms median); a model outside the grant and a missing token refused in OpenAI's shape; no token in its logs; deployed by the pipeline with its smoke test |
 | 2 | 🟡 | **the cut-over:** the gateway forwards to model-provider; agent-service's broker deleted; model-provider becomes the login's owner (refresh, save), the broker landing in `app/openai/` (everything specific to a provider lives in its folder, `app/openai/`, `app/claude/`; the rest knows none) | one owner of the login through the move; one more hop on every voice turn | a Hey Pi turn answered through model-provider; its next refresh saved by model-provider; agent-service holds no login (its OpenBao path deleted); the status page shows the login from model-provider |
 | 3 | ⏳ | **the `claude` connection** on your plan (MP12) | does Anthropic take the token from a relay (Q5)? | Claude Code on your Mac, unmodified, through model-provider (`apiKeyHelper` with a test client's token) answers and edits a file on your plan; usage read from the Messages stream; a model outside the grant refused in Anthropic's shape |
-| 4 | ⏳ | **doppelwerk as a caller** (Q2) | an agent on another host, with a token that outlives its run | a review run end to end on doppelwerk, audited under `service:doppelwerk` |
 | Later | ⏳ | the ledger and per-caller quotas (Q3); admission by the plan's windows (MA6); a Claude Code engine in agent-runtime with the gateway's Messages meter; per-caller profiles in agent-service | | each its own spec change |
 
 ```
-CP1 ─▶ CP2 ─▶ CP3 ─▶ CP4
+CP1 ─▶ CP2 ─▶ CP3
 ```
 
 ### CP1, model-provider beside agent-service
@@ -311,7 +304,7 @@ token expires, and the follower picks that up within 5 minutes.
 |---|---|---|
 | Q1 | ~~Which Claude credential?~~ **Your subscription's `setup-token`, for personal prototypes** (MP12, your decision, 2026-12-02); if it's ever ruled out, the connection is removed | — |
 | Q5 | Does Anthropic accept the setup-token from model-provider, and does it need a header Claude Code would add itself? ("To check in CP3") | CP3 |
-| Q2 | How does an agent on a caller's own host present a token that refreshes? Claude Code: `apiKeyHelper` fetching the service's token (re-run every 5 minutes, below its 10-minute life). Codex reads its provider key from an environment variable once, so a local relay that adds the token, as the gateway does? | CP4 |
+| Q2 | ~~How does an agent on a caller's own host present a token that refreshes?~~ **Not planned** (your decision, 2026-12-03): the checkpoints stop at CP3; doppelwerk (CT 111) is temporary, not a caller. If a host-side agent ever needs models: Claude Code's `apiKeyHelper` fetching the service's token, or a local relay for Codex | — |
 | Q3 | Where usage lives once it's more than log lines: a small PostgreSQL in model-provider, or the logs shipped somewhere? | the ledger and quotas |
 | Q4 | ~~Does the Codex endpoint carry the plan's windows in response headers?~~ **Yes** (seen 2026-12-03): `x-codex-primary-*` (the 5-hour window: used %, reset), `x-codex-secondary-*` (the week), `x-codex-plan-type`, `x-codex-active-limit`, `x-codex-credits-*`; also `x-codex-turn-state`, a conversation's encrypted state, not a figure. No `content-type`, no `x-request-id` | — |
 
