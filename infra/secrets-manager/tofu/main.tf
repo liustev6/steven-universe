@@ -84,3 +84,27 @@ resource "vault_jwt_auth_backend_role" "agent_service" {
   token_ttl       = 600
   token_max_ttl   = 600
 }
+
+# model-provider (CT 112; docs/specs/model-provider.md CP1): a token for aud=secrets-manager,
+# sub=service:model-provider, gets a 10-minute OpenBao token that may only READ agent-service's
+# ChatGPT login. During CP1 it follows that login (agent-service owns and refreshes it); it never
+# writes, so the two can't break each other's refresh (model-access.md MA2). CP2 moves the login here.
+resource "vault_policy" "model_provider_login" {
+  name   = "model-provider-login"
+  policy = <<-EOT
+    # agent-service's ChatGPT login, followed (model-provider.md CP1): read only.
+    path "kv/data/services/agent-service/codex_auth" { capabilities = ["read"] }
+  EOT
+}
+
+resource "vault_jwt_auth_backend_role" "model_provider" {
+  backend         = vault_jwt_auth_backend.auth_service.path
+  role_name       = "model-provider"
+  role_type       = "jwt"
+  bound_audiences = ["secrets-manager"]
+  bound_subject   = "service:model-provider"
+  user_claim      = "sub"
+  token_policies  = [vault_policy.model_provider_login.name]
+  token_ttl       = 600
+  token_max_ttl   = 600
+}

@@ -5,8 +5,8 @@
 #   .venv/bin/python -m app.admin --config-dir /tmp check-policy --file ../../../infra/services/auth-service/policy.yaml
 # Spec: docs/specs/auth-service.md ("Policy").
 #
-# Starting small: api-service, file-management, pi-server, the deployer (OpenBao logins), agent-service and
-# tools-service (the agents' tools, docs/specs/agent-service/tools.md). Only relaying is enabled:
+# Starting small: api-service, file-management, pi-server, the deployer (OpenBao logins), agent-service,
+# tools-service (the agents' tools, docs/specs/agent-service/tools.md) and model-provider (the models). Only relaying is enabled:
 # no users yet (no `${user}` grants, no `can_assert_users`) and nothing hands out narrow
 # tokens yet (no `can_downscope`; see the README before enabling it). Add audiences and clients (gpu-server,
 # stevenai-service, ...) as each service adopts service-auth; tests/fixtures/policy.yaml
@@ -62,6 +62,18 @@ audiences:
         actions: [call]
         location_syntax: prefix
 
+  # The models (docs/specs/model-provider.md, CT 112): your ChatGPT (and later Claude) plans, relayed in
+  # their own protocols. A client's grant here is the models it may call; locations
+  # "<connection>/<model>", "chatgpt/" = every model of the connection (MP3). status:read = its status page.
+  model-provider:
+    scopes: [models:call, status:read]
+    # Not requires_details: api-service's status:read grant names no model, and needs none. The allowlist
+    # is model-provider's own check: a token without a model_access detail calls no model, never all.
+    detail_types:
+      model_access:
+        actions: [call]
+        location_syntax: prefix
+
   # OpenBao: services log in with a token for this audience. What a login may read is OpenBao's
   # policy (generated from the manifests, infra/secrets-manager/tofu/), not a scope here.
   secrets-manager:
@@ -89,6 +101,17 @@ clients:
       sandbox-runner:
         scopes: [sandboxes:claim, sandboxes:release, sandboxes:read]
       secrets-manager:                   # OpenBao role "agent-service": only its ChatGPT login (C11)
+        scopes: [secrets:read]
+      model-provider:                    # its sessions' models, with its own token (model-provider.md MP4)
+        scopes: [models:call]
+        authorization_details:
+          - {type: model_access, actions: [call], locations: ["chatgpt/"]}
+
+  # The models' relay on CT 112 (model-provider.md). CP1: it follows agent-service's ChatGPT login,
+  # so its OpenBao role "model-provider" only reads that. Secret host-only on CT 112.
+  model-provider:
+    grants:
+      secrets-manager:
         scopes: [secrets:read]
 
   # The `agent` CLI on CT 107, your operator tool: your sessions, and the kill switch.
@@ -126,6 +149,8 @@ clients:
         scopes: [status:read]
       speech-service:                    # ... and speech-service (S rule)
         scopes: [status:read]
+      model-provider:                    # ... and model-provider (S rule)
+        scopes: [status:read]
       file-management:
         scopes: [files:read, files:list]
         authorization_details:
@@ -160,6 +185,10 @@ clients:
         scopes: [tools:call]
         authorization_details:
           - {type: tool_access, actions: [call], locations: ["weather/forecast", "home/devices"]}
+      model-provider:                    # its deploy's smoke test: a model no request uses, so nothing is ever spent
+        scopes: [models:call, status:read]
+        authorization_details:
+          - {type: model_access, actions: [call], locations: ["chatgpt/smoke-test"]}
       api-service:
         scopes: [chat:read, chat:write]
       agent-service:

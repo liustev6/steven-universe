@@ -1,0 +1,17 @@
+# model-provider's connections (docs/specs/model-provider.md, "Concepts"): one provider account, one
+# credential, one protocol each. Installed as /etc/model-provider/connections.yaml by every deploy.
+# A connection's name is the first segment of its routes (/chatgpt/responses) and of its grants'
+# locations in auth-service's policy (model_access: chatgpt/gpt-5.5, or chatgpt/ for every model).
+connections:
+  # Your ChatGPT plan, for Codex (OpenAI's Responses API, as Codex calls it when signed in). CP1:
+  # the login followed from agent-service's copy.
+  chatgpt:
+    protocol: openai-responses
+    upstream: https://chatgpt.com/backend-api/codex
+    credential: chatgpt-login
+  # CP3: your Claude plan, for Claude Code (MP12):
+  # claude:
+  #   protocol: anthropic-messages
+  #   upstream: https://api.anthropic.com
+  #   credential: token-file
+  #   token_file: /run/secrets/claude_oauth_token
