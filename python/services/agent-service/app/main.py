@@ -71,7 +71,15 @@ async def serve(settings: Settings) -> None:
     runner = HttpRunner.connect(settings.RUNNER_URL, tokens)
     store = OpenBaoStore(settings.BAO_ADDR, tokens)
     broker = AuthBroker(settings.CODEX_HOME, store, refresh_every=settings.LOGIN_REFRESH_HOURS * 3600)
-    upstream = httpx.AsyncClient(base_url=settings.MODEL_UPSTREAM, timeout=httpx.Timeout(30.0, read=600.0))
+    via_provider = bool(settings.MODEL_PROVIDER_URL)
+    model_timeout = httpx.Timeout(30.0, read=600.0)
+    if via_provider:                           # model-provider.md CP2: its connection, with our own token
+        upstream = httpx.AsyncClient(base_url=f"{settings.MODEL_PROVIDER_URL.rstrip('/')}/{settings.MODEL_CONNECTION}",
+                                     auth=tokens.auth("model-provider"), timeout=model_timeout)
+    else:
+        upstream = httpx.AsyncClient(base_url=settings.MODEL_UPSTREAM, timeout=model_timeout)
+    logger.info("the model: %s", f"through model-provider ({upstream.base_url})" if via_provider
+                else f"directly ({settings.MODEL_UPSTREAM})")
     tools = ToolsService(tokens, settings.TOOLS_MCP_URL) if settings.TOOLS_MCP_URL else None   # tools.md
     files = FileManagement(tokens, settings.FILES_URL) if settings.FILES_URL else None   # files-and-mounts.md
     sessions = Sessions(db, EventLog(db), runner, profiles, settings, tools, files)
@@ -79,7 +87,7 @@ async def serve(settings: Settings) -> None:
     await broker.restore()
     await sessions.load()
 
-    gateway = create_gateway(sessions, broker, upstream)
+    gateway = create_gateway(sessions, broker, upstream, via_provider=via_provider)
     servers = [
         listener(create_api(sessions, ServiceAuth.from_env(AUDIENCE), broker), settings.API_PORT, settings,
                  access_log=True),

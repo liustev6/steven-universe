@@ -86,6 +86,7 @@ class Live:
     # The running turn's caller's token (audience agent-service), exchanged for a tools-service token
     # when a tool is called (TL4). Memory only, for the turn; never sent to the sandbox (TL3).
     caller_token: str | None = field(default=None, repr=False)
+    owner: str = ""                   # the session's owner (C2), sent to model-provider as X-Model-Caller
     # file-management: what it may do there (file_access details), granted at the start (F6); the
     # gateway's /dav shows its read folders and exchanges the turn's caller token for exactly these.
     files: list[dict[str, Any]] = field(default_factory=list)
@@ -123,7 +124,7 @@ class Sessions:
                 await self.end(row.id, EndReason.FAILED)
                 continue
             live = Live(row.id, profile, row.sandbox_id, row.capability_hash, Translator(row.id, fresh=False),
-                        tools=row.tools or [], files=row.files or [])
+                        tools=row.tools or [], files=row.files or [], owner=row.owner)
             turn = running.get(row.id)
             if turn is not None:
                 live.turn_id = turn.id
@@ -198,7 +199,7 @@ class Sessions:
             await self.runner.release(sandbox_id)
             return row, True
         self._remember(Live(row.id, profile, sandbox_id, capability_hash(capability), Translator(row.id),
-                            tools=tools, files=files))
+                            tools=tools, files=files, owner=row.owner))
         logger.info("session %s started (profile %s, sandbox %s, %d turn(s) carried, %d tool(s), %d file grant(s))",
                     row.id, profile, sandbox_id, len(carried), len(tools), len(files))
         return row, True

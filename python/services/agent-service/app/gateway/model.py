@@ -1,8 +1,15 @@
 """The model route: `/model/{path}` to OpenAI's Responses API with your login (C11), within budget (C13).
 
+Two ways to the model (model-provider.md CP2):
+- **through model-provider** (`AGENT_MODEL_PROVIDER_URL` set): the upstream is model-provider's
+  `chatgpt` connection; the upstream client carries agent-service's own token (`TokenClient.auth`,
+  renewed once on model-provider's 401), and the route adds who asked, `X-Model-Caller` (the session's
+  owner) and `X-Model-Session`, recorded there (MP4). No login header leaves agent-service.
+- **direct** (empty, the rollback): OpenAI with the broker's headers.
+
 A pass-through with four jobs:
-- swap the capability for the real credential (the broker's headers); an upstream 401 refreshes
-  the login once and retries;
+- swap the capability for the real credential (the broker's headers, or model-provider's token); an
+  upstream 401 refreshes the login once (the broker owns it in both ways, until CP2's 2.4) and retries;
 - enforce the profile's pinned model, failing closed on a body it can't read;
 - refuse once the running turn is over its token budget (one `error {code: budget}` to the caller);
 - count the tokens of every response it relays: the `usage` of the Responses API's final event.
@@ -22,6 +29,8 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
+from service_auth.errors import TokenRequestError
+
 from app.broker import ModelLogin, NotSignedIn
 from app.gateway.pairing import read_limited
 from app.protocol import events as b
@@ -30,16 +39,20 @@ from app.sessions import Live, Sessions
 logger = logging.getLogger(__name__)
 
 MODEL_MAX_BYTES = 16 << 20                              # one model request (the whole context)
-# Never forwarded upstream: the sandbox's credential, the proxy's stamp, and hop-by-hop headers.
+# Never forwarded upstream: the sandbox's credential, the proxy's stamp, hop-by-hop headers, and
+# model-provider's caller headers (only the route sets them: a sandbox can't name another caller).
 DROP_HEADERS = {"host", "authorization", "x-api-key", "chatgpt-account-id", "content-length", "connection",
-                "accept-encoding", "x-sandbox-id", "x-forwarded-for", "x-real-ip"}
+                "accept-encoding", "x-sandbox-id", "x-forwarded-for", "x-real-ip", "x-model-caller",
+                "x-model-session"}
 # Passed back to Codex: content, request ids, and the plan's usage and rate-limit figures.
 PASS_PREFIXES = ("content-type", "content-encoding", "retry-after", "x-request-id", "x-codex-", "x-ratelimit-",
                  "openai-")
 FINAL_EVENTS = (b"response.completed", b"response.incomplete", b"response.failed")
 
 
-def build_router(sessions: Sessions, login: ModelLogin, upstream: httpx.AsyncClient, runtime) -> APIRouter:
+def build_router(sessions: Sessions, login: ModelLogin, upstream: httpx.AsyncClient, runtime, *,
+                 via_provider: bool = False) -> APIRouter:
+    """`via_provider`: `upstream` is model-provider's connection, its client carrying agent-service's token."""
     router = APIRouter()
 
     @router.api_route("/model/{path:path}", methods=["GET", "POST"])
@@ -59,9 +72,14 @@ def build_router(sessions: Sessions, login: ModelLogin, upstream: httpx.AsyncCli
         headers = {k: v for k, v in request.headers.items() if k.lower() not in DROP_HEADERS}
         headers["accept-encoding"] = "identity"      # plain bytes back: relayed untouched, and readable
 
+        def credential() -> dict[str, str]:
+            if via_provider:
+                return {"x-model-caller": live.owner, "x-model-session": str(live.session_id)}
+            return login.headers()
+
         async def send() -> httpx.Response:
             req = upstream.build_request(request.method, f"/{path}", params=request.query_params,
-                                         headers={**headers, **login.headers()}, content=body)
+                                         headers={**headers, **credential()}, content=body)
             return await upstream.send(req, stream=True)
 
         try:
@@ -73,6 +91,9 @@ def build_router(sessions: Sessions, login: ModelLogin, upstream: httpx.AsyncCli
         except NotSignedIn as exc:
             logger.error("model route: %s", exc)
             return refuse(503, "no_login", "the gateway has no model login")
+        except TokenRequestError as exc:              # through model-provider: no token from auth-service
+            logger.error("model route: no token for model-provider (%s)", exc)
+            return refuse(503, "no_token", "the gateway couldn't get a token for the model provider")
         except httpx.HTTPError as exc:
             logger.warning("model route: upstream unreachable (%r)", exc)
             return refuse(502, "upstream_unreachable", "the model provider couldn't be reached")

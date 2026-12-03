@@ -45,7 +45,11 @@ class Settings(BaseSettings):
     CARRY_CHARS: int = 4000                      # each carried message, at most
 
     # ---- The model, and your login (the auth broker, C11) -------------------------------------
-    MODEL_UPSTREAM: str = "https://chatgpt.com/backend-api/codex"   # your plan's endpoint
+    MODEL_UPSTREAM: str = "https://chatgpt.com/backend-api/codex"   # your plan's endpoint (direct)
+    # model-provider (model-provider.md CP2): set, the model route goes through it, to its connection,
+    # with agent-service's own token; empty, directly to MODEL_UPSTREAM with the broker's headers.
+    MODEL_PROVIDER_URL: str = ""
+    MODEL_CONNECTION: str = "chatgpt"
     CODEX_HOME: Path = Path("/var/lib/agent-service/codex-home")   # auth.json, refreshed by Codex
     LOGIN_REFRESH_HOURS: float = 6                                 # keeps the refresh token in use
     BAO_ADDR: str = "https://bao.lan.liustev6.ca:8200"             # the login's durable copy (MA3)
