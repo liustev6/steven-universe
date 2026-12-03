@@ -12,7 +12,8 @@ caller sends a model request in the protocol its agent already speaks, with its 
 token. model-provider checks the token's grant, swaps it for the real credential, and relays the
 request and its stream untouched:
 - **Codex** speaks OpenAI's Responses API, paid by your ChatGPT plan (today's route A, moved here);
-- **Claude Code** speaks Anthropic's Messages API, paid by an Anthropic API key (MP12).
+- **Claude Code** speaks Anthropic's Messages API, paid by your Claude plan, for your personal
+  prototypes (MP12; an API key is the fallback).
 
 It replaces the auth broker inside agent-service. agent-service's gateway keeps its job at the
 sandbox's door (pairing, the profile's model, the turn's budget), and its model route now forwards to
@@ -27,7 +28,7 @@ code reviewer, is the next caller.
  ┌─ model-provider (CT 112, models.lan.liustev6.ca) ─────────────────────────────────────────────┐
  │  token ok? grant covers <connection>/<model>?  (auth-service token, aud=model-provider)       │
  │  /chatgpt/…  swap for your ChatGPT login ──HTTPS──▶ chatgpt.com/backend-api/codex  (Responses) │
- │  /claude/…   swap for the Anthropic API key ──────▶ api.anthropic.com               (Messages) │
+ │  /claude/…   swap for your Claude token ──────────▶ api.anthropic.com               (Messages) │
  │  logins: refreshed here only, saved to OpenBao ──▶ OpenBao                                    │
  └───────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -40,7 +41,7 @@ and the usage in the stream, as the gateway does today.
 ## Concepts
 | Term | Meaning |
 |---|---|
-| **Connection** | One provider account with one credential and one protocol: `chatgpt` (your ChatGPT plan, Responses, upstream `chatgpt.com/backend-api/codex`) and `claude` (Messages, upstream `api.anthropic.com`). Later perhaps `openai` (an OpenAI API key) or a local model. Defined in `connections.yaml`, reviewed in git |
+| **Connection** | One provider account with one credential and one protocol: `chatgpt` (your ChatGPT plan, Responses, upstream `chatgpt.com/backend-api/codex`) and `claude` (your Claude plan, Messages, upstream `api.anthropic.com`). Later perhaps `anthropic` (an Anthropic API key, MP12's fallback), `openai` (an OpenAI API key) or a local model. Defined in `connections.yaml`, reviewed in git |
 | **Protocol** | The wire format of a connection: `openai-responses` or `anthropic-messages`. It decides what model-provider reads (the model, the usage) and how it words a refusal |
 | **Caller** | A service with an auth-service client and a grant at `model-provider`: agent-service, doppelwerk |
 | **Model location** | `<connection>/<model>`, what a grant names: `chatgpt/gpt-5.5`; `chatgpt/` = every model of the connection |
@@ -59,7 +60,7 @@ and the usage in the stream, as the gateway does today.
 | MP9 | **One owner per login, refreshed here only** (MA2–MA4 carried over): the ChatGPT login is refreshed by Codex in model-provider (every 6 hours, and on a 401), saved to OpenBao after each refresh (`kv/services/model-provider/chatgpt-login`; a policy that lets model-provider write it), restored at start from the newer of the disk's and OpenBao's copies. Signing in stays one-time, by device code, from a CLI on CT 112. **Static credentials** (an API key, a long-lived token) are ordinary deploy secrets (S4 files from OpenBao) | Refresh tokens rotate: two refreshers break each other. A static secret doesn't change, so the deployer's usual path fits |
 | MP10 | **Personal use only** (MA5): the subscriptions pay only for your own services and apps, as your account. A service that would serve another person gets an API-key connection instead | Plans are personal; sharing one is account sharing |
 | MP11 | **Streams are relayed without buffering**, over one kept-alive connection pool per upstream; the client's disconnect closes the upstream request. Budget: **≤ 5 ms added at the median** (one LAN hop and TLS), measured before the gateway switches over | Every voice turn pays this hop. The model's own first token is 1–2 s; the hop must stay invisible next to it |
-| MP12 | **The `claude` connection uses an Anthropic API key** (Claude Console), a static deploy secret (MP9): `x-api-key` upstream. **Never a Claude subscription login:** neither a `/login` credential nor a `claude setup-token` token is stored, refreshed or injected here ("Claude's credential" below) | Anthropic's terms forbid exactly what the ChatGPT route does: "developers may not collect, store, or intermediate Claude.ai credentials or session tokens", nor "route requests through Free, Pro, Max, or Ultra plan credentials". An API key is the documented credential for anything built around Claude Code, and it's paid per token |
+| MP12 | **The `claude` connection uses your own Claude subscription** (your decision, 2026-12-02): the one-year token `claude setup-token` makes, signed in as you, kept as a static deploy secret (MP9) and sent as `Authorization: Bearer` upstream. **Only for your own personal, non-commercial prototypes** (MP10), and **only for the unmodified Claude Code binary** as the client: a grant on `claude/` goes only to callers that run Claude Code. **The fallback is an API key:** an `anthropic` connection (Claude Console, `x-api-key`) is the same code with another credential, and a caller moves to it by its grant and base URL ("Claude's credential" below) | Your plan pays, as ChatGPT's does for Codex, and the token needs no refresh: one secret a year, nothing like the ChatGPT login's rotation. Anthropic's terms are written for products and other people's credentials; this is one person, their own account, their own lab. The risk that their wording reaches further is yours to take, and switching is a configuration change |
 | MP13 | **The network allows only its callers:** a Proxmox firewall on CT 112, as VM 200's: in, 443 from agent-service (CT 107), doppelwerk (CT 111), api-service (CT 106, the status page) and pve01 (diagnosis); out, DNS, auth-service (its keys), OpenBao, and HTTPS to the internet | It holds the most valuable credentials in the lab. Sandboxes can't reach it in any case (VM 200's firewall, R5); this is the same second wall for the LAN |
 | MP14 | **agent-service picks the connection by profile:** a profile names its `engine` (`codex` today; `claude-code` once agent-runtime has it) and its `connection` (`chatgpt` today), which must speak the engine's protocol (checked when profiles load). Which caller may use which profile stays as it is (any `chat:write` caller, any profile); per-caller profiles are a later agent-service change | The engine and the connection come in pairs (MP2); the profile is already where the model is pinned (G5, G9) |
 
@@ -81,7 +82,7 @@ approve on your phone, as `python -m app.broker login` today. Status: `model-pro
 | gateway → model-provider | agent-service's token: `aud=model-provider`, `models:call`, `model_access` `chatgpt/` (later `claude/`); `X-Model-Caller`, `X-Model-Session` for the record | model-provider: signature, audience, the grant against the body's model |
 | doppelwerk → model-provider | doppelwerk's own token, its grant (e.g. `claude/`) | the same |
 | model-provider → OpenAI | your ChatGPT access token, `chatgpt-account-id` | OpenAI |
-| model-provider → Anthropic | the Anthropic API key, `x-api-key` (MP12) | Anthropic |
+| model-provider → Anthropic | your `claude setup-token` token, `Authorization: Bearer` (MP12); with the fallback, an API key as `x-api-key` | Anthropic |
 | api-service → model-provider | api-service's token, `status:read` | model-provider |
 
 **An agent never holds the auth-service token.** Inside a sandbox it holds the capability (G3), and
@@ -123,26 +124,42 @@ refused model (403 in the protocol's shape) and `/v1/connections`, never a real 
 a deploy mustn't spend your plan).
 
 ## Claude's credential
-Checked against Claude Code's documentation on 2026-12-02 (sources below). It decides MP12, and it
-makes the Claude connection different from the ChatGPT one.
+Checked against Claude Code's documentation on 2026-12-02 (sources below). MP12 follows your
+decision; this section keeps the facts it was made against.
 
-**What the terms allow** ("Legal and compliance", "Authentication and credential use"):
+**The token:** `claude setup-token`, run once by you, prints "a one-year OAuth token" that
+"authenticates with your Claude subscription" (Pro, Max, Ultra, Team or Enterprise). It isn't saved
+anywhere by Claude Code. It goes straight into OpenBao (`kv/services/model-provider/claude_oauth_token`),
+never into chat, a file in git or a log, and reaches CT 112 as a deploy secret. It has no refresh
+token, so there's nothing to rotate between renewals; a calendar reminder renews it before the year
+ends. A sandbox never sees it (MA1): model-provider adds it on the way out, as it does your ChatGPT
+login.
+
+**What the terms say** ("Legal and compliance", "Authentication and credential use"):
 - Subscription logins (OAuth) are "designed to support ordinary use of Claude Code and other native
-  Anthropic applications" by the plan's purchaser.
-- "Developers building products or services that interact with Claude's capabilities, including
-  those using the Agent SDK, should use API key authentication through Claude Console or a supported
-  cloud provider."
+  Anthropic applications" by the plan's purchaser; "Advertised usage limits ... assume ordinary,
+  individual usage of Claude Code and the Agent SDK".
+- "Developers building products or services that interact with Claude's capabilities ... should use
+  API key authentication through Claude Console or a supported cloud provider."
 - "Anthropic does not permit third-party developers ... to route requests through Free, Pro, Max, or
   Ultra plan credentials on behalf of their users. Moreover, developers may not collect, store, or
   intermediate Claude.ai credentials or session tokens".
-- What stays allowed is a person signing in to the unmodified Claude Code binary with their own
-  subscription, a gateway then forwarding that `Authorization` header as it is.
+- Allowed: "an end user signing in to the unmodified Claude Code binary with their own Claude
+  subscription", and Claude Code's gateway docs expect a gateway to forward "the developer's claude.ai
+  login".
 
-So the ChatGPT pattern, a login held in a service and injected into other programs' requests, is
-exactly what Anthropic rules out for Claude, even for one person's own lab. A sandbox can't hold your
-login either (MA1). **The `claude` connection is an API key.** Your Claude subscription stays for
-Claude Code that you run yourself, signed in as you. If that ever needs to change, it's a question for
-Anthropic, not a reading of the terms.
+**How MP12 stays inside its own limits:** your account only, your prototypes only, no one else's
+requests (MP10); the unmodified Claude Code binary only, never the Agent SDK or another tool on this
+connection; ordinary, individual amounts of use (the per-turn budget applies; quotas come with the
+ledger). The last sentence quoted above isn't limited to serving others, which is the risk MP12
+accepts. **If Anthropic objects, or the account is flagged:** the `anthropic` connection (an API
+key) takes over by a grant and a base URL, without code changes.
+
+**To check in step 4 (as C1 was for ChatGPT):** does Anthropic accept the token when model-provider
+sends it, with Claude Code's own headers passed through? Claude Code adds what a subscription login
+needs only when it holds the login itself; here it holds model-provider's caller token instead, so
+any header the subscription path needs must be found and added by model-provider. That is answered
+by a real request, not assumed.
 
 **What Claude Code needs from model-provider** ("LLM gateway protocol"):
 
@@ -175,14 +192,15 @@ model-provider logs alongside `X-Model-Session`.
 | 1 | This spec reviewed; the policy change | merged; auth-service deployed by hand, the diff shown |
 | 2 | **model-provider with the `chatgpt` connection:** CT 112 (lxc-setup), the service (pass-through, grants, usage, status), its tests; deployed by hand, then the pipeline. The login restored from agent-service's OpenBao copy, **not refreshed yet** (a flag) | `/health`, `/v1/status` signed in; a real Responses call through it from CT 107 with agent-service's token; a refused model is a 403 Codex shows |
 | 3 | **The cut-over**, right after agent-service's broker has refreshed (so neither needs to for hours): agent-service deployed with the gateway pointing at model-provider and its broker gone, then model-provider's refresh turned on | a Hey Pi turn answered through model-provider; the hop measured against MP11; agent-service holds no login (its OpenBao path read-only, then deleted); the next refresh saved by model-provider |
-| 4 | **The `claude` connection:** a Claude Console API key in OpenBao (`kv/services/model-provider/anthropic_api_key`), delivered as a file | Claude Code (unmodified, with a test client's token through `apiKeyHelper`) answers and edits a file through model-provider; usage logged; a model outside the grant refused in Anthropic's shape |
+| 4 | **The `claude` connection:** your `claude setup-token` token in OpenBao (`kv/services/model-provider/claude_oauth_token`), delivered as a file; the "To check" question answered by a real request | Claude Code (unmodified, with a test client's token through `apiKeyHelper`) answers and edits a file through model-provider, on your plan; usage logged; a model outside the grant refused in Anthropic's shape |
 | 5 | **doppelwerk as the second caller**: its client, its grant, its relay or helper | a review run end to end on doppelwerk, audited under `service:doppelwerk` |
 | Later | the ledger and per-caller quotas (MA6's "across sessions"); admission by the plan's windows; a Claude Code engine in agent-runtime and the gateway's Messages meter; per-caller profiles in agent-service | each its own spec change |
 
 ## Open questions
 | # | Question | Decides |
 |---|---|---|
-| Q1 | ~~Which Claude credential may be used through a self-hosted relay?~~ **An API key** (MP12, 2026-12-02). Open only if you ever want your subscription there: ask Anthropic | — |
+| Q1 | ~~Which Claude credential?~~ **Your subscription's `setup-token`, for personal prototypes** (MP12, your decision, 2026-12-02); an API key is the fallback | — |
+| Q5 | Does Anthropic accept the setup-token from model-provider, and does it need a header Claude Code would add itself? ("To check in step 4") | step 4 |
 | Q2 | How does an agent on a caller's own host present a token that refreshes? Claude Code: `apiKeyHelper` fetching the service's token (re-run every 5 minutes, below its 10-minute life). Codex reads its provider key from an environment variable once, so a local relay that adds the token, as the gateway does? | step 5 |
 | Q3 | Where usage lives once it's more than log lines: a small PostgreSQL in model-provider, or the logs shipped somewhere? | the ledger and quotas |
 | Q4 | Does the Codex endpoint carry the plan's windows in response headers (`x-codex-*`), or only in Codex's own notifications? | what `/v1/status` can show (MP8) |
