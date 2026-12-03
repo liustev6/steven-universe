@@ -19,9 +19,8 @@ callers ──(token, aud=agent-service)──▶ :443  sessions API
                                                          ├─ history: conversations, turns; carry-over into new sessions
 VM 200: pods ──proxy──▶ :8443 gateway (sandboxes only)   │
                          ├─ runtime: turns in, events out (protocol A), capability + X-Sandbox-Id
-                         └─ model: + your token (auth broker) ──▶ OpenAI
+                         └─ model: + agent-service's token ──▶ model-provider ──(your login)──▶ OpenAI
 agent-service ──(token, aud=sandbox-runner)──▶ sandbox-runner (claim/release)
-agent-service ──(token, aud=secrets-manager)──▶ OpenBao (its login's durable copy)
 ```
 
 **It runs on CT 107** (`agent.lan.liustev6.ca`), deployed by the pipeline (wave 1), as one compose
@@ -30,11 +29,11 @@ project: the service and its own **PostgreSQL** (`python/services/agent-service/
 | | |
 |---|---|
 | **one process, two listeners** | `app/main.py`: uvicorn twice in one event loop, so both share the sessions core's memory. Container 8443 (host **443**) the sessions API; container 9443 (host **8443**) the gateway. Each serves only its own routes. One certificate (`agent.lan.liustev6.ca`) for both. |
-| **start-up** | profiles (a bad file: no start), migrations to the newest, the login restored (the broker), live sessions reloaded (C5), then both listeners, the sweeper and the login's refresh loop |
+| **start-up** | profiles (a bad file: no start), migrations to the newest, live sessions reloaded (C5), then both listeners and the sweeper |
 | **shutdown** | SIGTERM stops both listeners together; open streams get 5 s. Sessions are **not** ended: they survive (C5) |
 | **PostgreSQL** | `postgres:17.12-alpine`, pinned by digest; uid 70; data in `/var/lib/agent-service/postgres`; on an `internal` network with agent-service only (no ports, no route out). The password is one OpenBao secret delivered twice, to each user's own file |
 | **hardening** | both containers read-only, all capabilities dropped, `no-new-privileges`; agent-service as uid 10001 |
-| **image** | `python:3.11-slim` with the Codex SDK and its binary (the broker): about 1 GB |
+| **image** | `python:3.11-slim` with agent-runtime's types (which bring the Codex SDK along, unused here since model-provider.md CP2 2.4) |
 | **the deploy** | `infra/services/agent-service/deploy.yaml`: its pre-start hook makes the data folders and pulls PostgreSQL's image (the deploy starts containers with `--pull never`); the smoke test, as `smoke-test`, checks TLS, tokens, problem details, ownership and scopes without starting a session |
 
 ## Decisions
@@ -50,7 +49,7 @@ project: the service and its own **PostgreSQL** (`python/services/agent-service/
 | C8 | **History lives in PostgreSQL** (decision 2): conversations, sessions, turns, events. | Continuity, and the cost policy (C9). |
 | C9 | **A new session in an existing conversation gets its last N turns as context** (the profile's `carry_turns`, default 6), as text after its instructions: agent-service appends it to the profile's `instructions` in the session file, so protocol A and the runtime need nothing new. Within a session, the conversation only grows (decision 2: caching, reasoning state). | Continuity at a bounded, chosen cost. Summaries of older turns come in CP7. |
 | C10 | **No backups for now** (decided 2026-11-17): chat history isn't important enough yet to back up. PostgreSQL's data lives on CT 107's disk (`/var/lib/agent-service/postgres`), covered only by whatever protects that disk. | Revisit when history matters (CP7's summaries and memory make it more valuable): the plan was a nightly `pg_dump` through file-management, kept 14 days, with a scripted restore check. |
-| C11 | **The auth broker (model-access.md MA1–MA6) lives here:** your ChatGPT login in `/var/lib/agent-service/codex-home`, refreshed by Codex in this one process, each refreshed bundle written to OpenBao (`kv/services/agent-service/codex_auth`); restored from there if the disk is new. | One owner of the login (MA2); a rebuilt host comes back without a new login (MA3). |
+| C11 | **The model through model-provider** (since 2026-12-03, [model-provider.md](../model-provider.md) CP2): the gateway's model route forwards to model-provider's `chatgpt` connection with agent-service's own token and who asked (`X-Model-Caller`, `X-Model-Session`). model-provider owns your ChatGPT login (the auth broker, MA1–MA6, moved there in CP2 2.4); agent-service holds none. Until 2.4 the broker lived here, in `/var/lib/agent-service/codex-home` and `kv/services/agent-service/codex_auth`. | One owner of the login (MA2), and more than agent-service now needs models (model-provider.md MP1). |
 | C12 | **Profiles are a reviewed file:** `infra/services/agent-service/profiles.yaml`, installed by every deploy (the deployer's `files`). | Changing what an agent may do is a reviewed diff (G5). |
 | C13 | **Budgets are enforced at the gateway** (G14): turns per session, tokens per turn (counted from the model responses the gateway relays, never from what the sandbox reports), and the profile's wall time; past one, the model route refuses and the turn fails with a clear `error`. | The sandbox is assumed compromised; only the gateway's limits are real. |
 | C14 | **The kill switch:** `DELETE` a session; `POST /v1/admin/stop` (`chat:admin`) ends every session and refuses new ones until `…/start`; or stop the runner. The switch is a row in `flags`, so it stays on across restarts and deploys. | One call stops everything, without touching hosts. |
@@ -184,23 +183,11 @@ Reached only through a pod's proxy (R12), which stamps `X-Sandbox-Id`. Code: `ap
 - **refusals in OpenAI's error shape**, so Codex shows the message, and `403`, not `429`: Codex
   retries a `429`.
 
-## The auth broker (`app/broker/`)
-Your ChatGPT login, in `/var/lib/agent-service/codex-home/auth.json` on CT 107, and nowhere else
-the sandboxes can reach (MA1).
-- **Sign in once,** on CT 107: `docker compose exec agent-service python -m app.broker login` prints
-  a URL and a one-time code to approve on your phone; the login is saved to OpenBao at once.
-  `… python -m app.broker status` shows it (never a token).
-- **Codex refreshes it** (MA2), in this process only: every 6 hours (so the refresh token stays in
-  use, MA4), and on an upstream `401`. Several sessions hitting an expired token together cause one
-  refresh: the others reuse it (refresh tokens rotate; two refreshes would race).
-- **Every refresh that changes the login is saved to OpenBao** (`kv/services/agent-service/codex_auth`,
-  role `agent-service`, one revoked OpenBao token per operation). A failed save is logged and shown
-  on the status page, never fatal: the model keeps working from the disk's copy.
-- **At start, the newer copy wins** (by Codex's `last_refresh`; the disk's on a tie): a new disk is
-  restored from OpenBao (MA3), and a stale OpenBao copy never replaces a newer disk one; OpenBao is
-  then brought up to date.
-- **The status page** shows `login`: `signed_in`, `refreshed_hours_ago`, `saved_to_openbao`; not
-  signed in makes agent-service's `ok` false.
+## The auth broker (moved)
+Until model-provider.md CP2 2.4 (2026-12-03) the broker lived here, in `app/broker/`. It is now
+model-provider's, in its `app/openai/` ([model-provider.md](../model-provider.md) MP9: Codex refreshes
+the login every 6 hours and on a 401, each refresh saved to OpenBao, sign-in by device code on CT 112).
+agent-service's `/v1/status` no longer has `login`; the status page shows model-provider's.
 
 ## Profiles (`profiles.yaml`)
 ```yaml
@@ -274,7 +261,7 @@ the session's id).
 |---|---|---|
 | agent-service's client secret (its "secret zero") | `/etc/agent-service/credentials/client_secret` | `add-client.sh` (host-only) |
 | PostgreSQL's password | `/etc/agent-service/credentials/postgres_password` | the deployer, from OpenBao |
-| your ChatGPT login | `/var/lib/agent-service/codex-home/auth.json`, and OpenBao | the auth broker itself (C11): device code, once |
+| your ChatGPT login | model-provider's (CT 112), not here (C11) | model-provider.md MP9 |
 
 **auth-service policy** (`infra/services/auth-service/policy.yaml`):
 

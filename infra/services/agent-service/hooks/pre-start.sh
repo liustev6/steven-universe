@@ -3,8 +3,8 @@
 # quiet) and $SRC $SVC_DIR $CFG $SHA $SHORT $IMAGE.
 #
 # What only agent-service needs:
-#   - its data folders, owned by the users that write them: your ChatGPT login (uid 10001) and
-#     PostgreSQL's data (uid 70, the image's postgres user)
+#   - its data folder: PostgreSQL's data (uid 70, the image's postgres user). Your ChatGPT login is
+#     model-provider's since model-provider.md CP2 2.4: no codex-home here
 #   - PostgreSQL's pinned image: the deploy starts containers with `--pull never`, and PostgreSQL
 #     isn't built by CI, so it's pulled here (once; a no-op afterwards)
 #   - the `agent` command (the CLI, as agent-cli), in /usr/local/bin
@@ -12,9 +12,8 @@
 step "agent-service: data folders, PostgreSQL's image, the agent command"
 
 install -d -m 755 -o 0 -g 0 /var/lib/agent-service
-install -d -m 700 -o 10001 -g 10001 /var/lib/agent-service/codex-home
 install -d -m 700 -o 70 -g 70 /var/lib/agent-service/postgres
-ok "/var/lib/agent-service: codex-home (10001), postgres (70)"
+ok "/var/lib/agent-service: postgres (70)"
 
 PG_IMAGE="$(docker compose config --images postgres)"
 if docker image inspect "$PG_IMAGE" >/dev/null 2>&1; then

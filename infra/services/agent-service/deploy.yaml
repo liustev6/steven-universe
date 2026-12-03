@@ -41,7 +41,7 @@ secrets:
     owner: "0:0"
     format: "dns_cloudflare_api_token = {value}\n"   # certbot's credentials file
 
-# Host-only: created on CT 107 and never copied anywhere (add-client.sh, CP3 3.3). Your ChatGPT
-# login (/var/lib/agent-service/codex-home) isn't listed: the service restores it from OpenBao itself.
+# Host-only: created on CT 107 and never copied anywhere (add-client.sh, CP3 3.3). agent-service
+# holds no model login: model-provider owns it (model-provider.md CP2 2.4).
 host_only:
   - /etc/agent-service/credentials/client_secret

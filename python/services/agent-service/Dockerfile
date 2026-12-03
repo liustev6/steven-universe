@@ -10,8 +10,8 @@ COPY services/agent-service/requirements.txt /tmp/requirements.txt
 RUN /venv/bin/pip install -r /tmp/requirements.txt
 COPY libs/service-auth /tmp/service-auth
 RUN /venv/bin/pip install "/tmp/service-auth[fastapi]"
-# Protocol A's types (core.types), and the Codex SDK with its codex binary: the auth broker signs in
-# and refreshes through it.
+# Protocol A's types (core.types). (It brings the Codex SDK along; agent-service no longer uses it:
+# model-provider owns the login, model-provider.md CP2 2.4.)
 COPY libs/agent-runtime /tmp/agent-runtime
 RUN /venv/bin/pip install /tmp/agent-runtime
 # Protocol B, what callers receive (shared_schemas.agent_service): shared with them.

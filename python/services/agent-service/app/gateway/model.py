@@ -1,15 +1,14 @@
-"""The model route: `/model/{path}` to OpenAI's Responses API with your login (C11), within budget (C13).
+"""The model route: `/model/{path}` to your plan's Responses API through model-provider (C11), within
+budget (C13).
 
-Two ways to the model (model-provider.md CP2):
-- **through model-provider** (`AGENT_MODEL_PROVIDER_URL` set): the upstream is model-provider's
-  `chatgpt` connection; the upstream client carries agent-service's own token (`TokenClient.auth`,
-  renewed once on model-provider's 401), and the route adds who asked, `X-Model-Caller` (the session's
-  owner) and `X-Model-Session`, recorded there (MP4). No login header leaves agent-service.
-- **direct** (empty, the rollback): OpenAI with the broker's headers.
+The upstream is model-provider's connection (`AGENT_MODEL_PROVIDER_URL`/`AGENT_MODEL_CONNECTION`,
+model-provider.md CP2). Its client carries agent-service's own token (`TokenClient.auth`: fetched,
+cached, renewed once on model-provider's 401), and the route adds who asked, `X-Model-Caller` (the
+session's owner) and `X-Model-Session`, recorded there (MP4). agent-service holds no login: model-provider
+owns it and handles ChatGPT's 401 itself (2.4).
 
 A pass-through with four jobs:
-- swap the capability for the real credential (the broker's headers, or model-provider's token); an
-  upstream 401 refreshes the login once (the broker owns it in both ways, until CP2's 2.4) and retries;
+- swap the capability for agent-service's token and the caller headers;
 - enforce the profile's pinned model, failing closed on a body it can't read;
 - refuse once the running turn is over its token budget (one `error {code: budget}` to the caller);
 - count the tokens of every response it relays: the `usage` of the Responses API's final event.
@@ -31,7 +30,6 @@ from starlette.background import BackgroundTask
 
 from service_auth.errors import TokenRequestError
 
-from app.broker import ModelLogin, NotSignedIn
 from app.gateway.pairing import read_limited
 from app.protocol import events as b
 from app.sessions import Live, Sessions
@@ -50,9 +48,8 @@ PASS_PREFIXES = ("content-type", "content-encoding", "retry-after", "x-request-i
 FINAL_EVENTS = (b"response.completed", b"response.incomplete", b"response.failed")
 
 
-def build_router(sessions: Sessions, login: ModelLogin, upstream: httpx.AsyncClient, runtime, *,
-                 via_provider: bool = False) -> APIRouter:
-    """`via_provider`: `upstream` is model-provider's connection, its client carrying agent-service's token."""
+def build_router(sessions: Sessions, upstream: httpx.AsyncClient, runtime) -> APIRouter:
+    """`upstream`: model-provider's connection, its client carrying agent-service's token."""
     router = APIRouter()
 
     @router.api_route("/model/{path:path}", methods=["GET", "POST"])
@@ -72,26 +69,13 @@ def build_router(sessions: Sessions, login: ModelLogin, upstream: httpx.AsyncCli
         headers = {k: v for k, v in request.headers.items() if k.lower() not in DROP_HEADERS}
         headers["accept-encoding"] = "identity"      # plain bytes back: relayed untouched, and readable
 
-        def credential() -> dict[str, str]:
-            if via_provider:
-                return {"x-model-caller": live.owner, "x-model-session": str(live.session_id)}
-            return login.headers()
-
-        async def send() -> httpx.Response:
-            req = upstream.build_request(request.method, f"/{path}", params=request.query_params,
-                                         headers={**headers, **credential()}, content=body)
-            return await upstream.send(req, stream=True)
+        headers.update({"x-model-caller": live.owner, "x-model-session": str(live.session_id)})
 
         try:
-            resp = await send()
-            if resp.status_code == 401:              # the login expired: refresh once, then retry
-                await resp.aclose()
-                await login.refresh()
-                resp = await send()
-        except NotSignedIn as exc:
-            logger.error("model route: %s", exc)
-            return refuse(503, "no_login", "the gateway has no model login")
-        except TokenRequestError as exc:              # through model-provider: no token from auth-service
+            req = upstream.build_request(request.method, f"/{path}", params=request.query_params,
+                                         headers=headers, content=body)
+            resp = await upstream.send(req, stream=True)
+        except TokenRequestError as exc:              # no token for model-provider from auth-service
             logger.error("model route: no token for model-provider (%s)", exc)
             return refuse(503, "no_token", "the gateway couldn't get a token for the model provider")
         except httpx.HTTPError as exc:

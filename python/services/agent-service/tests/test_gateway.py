@@ -5,7 +5,6 @@ import json
 import httpx
 import pytest
 
-from app.broker import NotSignedIn
 from app.config import Settings
 from app.history.eventlog import EventLog
 from app.gateway import create_gateway
@@ -13,23 +12,6 @@ from app.gateway.model import UsageCounter
 from app.sessions import Sessions
 from tests.helpers import ME, PROFILES, FakeRunner, Runtime
 
-TOKEN = "the-real-chatgpt-token"
-
-
-class FakeLogin:
-    def __init__(self):
-        self.refreshed = 0
-        self.signed_in = True
-        self.token = TOKEN
-
-    def headers(self):
-        if not self.signed_in:
-            raise NotSignedIn("no login")
-        return {"authorization": f"Bearer {self.token}", "chatgpt-account-id": "acct"}
-
-    async def refresh(self):
-        self.refreshed += 1
-        self.token = TOKEN + "-refreshed"
 
 
 class Streamed(httpx.AsyncByteStream):
@@ -72,12 +54,12 @@ class Upstream:
 
 @pytest.fixture
 async def gw(db):
-    runner, login, upstream = FakeRunner(), FakeLogin(), Upstream()
+    runner, upstream = FakeRunner(), Upstream()
     profiles = dict(PROFILES)
     profiles["pinned"] = PROFILES["voice"].model_copy(update={"model": "gpt-5.5-mini"})
     sessions = Sessions(db, EventLog(db), runner, profiles, Settings())
-    up = httpx.AsyncClient(base_url="https://upstream.test/backend-api/codex", transport=httpx.MockTransport(upstream))
-    app = create_gateway(sessions, login, up)
+    up = httpx.AsyncClient(base_url="https://models.test/chatgpt", transport=httpx.MockTransport(upstream))
+    app = create_gateway(sessions, up)
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://gateway.test")
 
     async def session(profile="chat"):
@@ -90,7 +72,7 @@ async def gw(db):
     class GW:
         pass
     g = GW()
-    g.sessions, g.login, g.upstream, g.client, g.session = sessions, login, upstream, client, session
+    g.sessions, g.upstream, g.client, g.session = sessions, upstream, client, session
     yield g
     await client.aclose()
     await up.aclose()
@@ -139,7 +121,7 @@ async def test_event_batches_are_size_limited(gw):
 
 
 # ---- the model route ------------------------------------------------------------------------------
-async def test_the_model_gets_the_real_credential_and_nothing_of_the_sandbox(gw):
+async def test_the_model_gets_who_asked_and_nothing_of_the_sandbox(gw):
     row, headers = await gw.session()
     live = gw.sessions.live_for(headers["authorization"][7:])
     r = await gw.client.post("/model/responses", headers={**headers, "x-forwarded-for": "10.0.0.9", "session_id": "s"},
@@ -147,28 +129,13 @@ async def test_the_model_gets_the_real_credential_and_nothing_of_the_sandbox(gw)
     assert r.status_code == 200 and b"response.completed" in r.content
     assert r.headers["x-request-id"] == "req-1"
     (sent,) = gw.upstream.requests
-    assert sent.url == "https://upstream.test/backend-api/codex/responses"
-    assert sent.headers["authorization"] == f"Bearer {TOKEN}" and sent.headers["chatgpt-account-id"] == "acct"
-    for leaked in ("x-sandbox-id", "x-forwarded-for"):
+    assert sent.url == "https://models.test/chatgpt/responses"
+    assert sent.headers["x-model-caller"] == ME and sent.headers["x-model-session"] == str(row.id)
+    for leaked in ("x-sandbox-id", "x-forwarded-for", "authorization", "chatgpt-account-id"):
         assert leaked not in sent.headers
     assert headers["authorization"].split()[1] not in str(sent.headers)             # the capability stays here
     assert sent.headers["session_id"] == "s"                                         # Codex's own headers pass
     assert live.turn_tokens == 120                                                   # counted from OpenAI's usage
-
-
-async def test_an_expired_login_is_refreshed_once(gw):
-    row, headers = await gw.session()
-    gw.upstream.answers.append(httpx.Response(401, json={"error": "expired"}))
-    r = await gw.client.post("/model/responses", headers=headers, json={"input": "hi"})
-    assert r.status_code == 200 and gw.login.refreshed == 1
-    assert gw.upstream.requests[-1].headers["authorization"] == f"Bearer {TOKEN}-refreshed"
-
-
-async def test_no_login(gw):
-    row, headers = await gw.session()
-    gw.login.signed_in = False
-    r = await gw.client.post("/model/responses", headers=headers, json={"input": "hi"})
-    assert r.status_code == 503 and r.json()["error"]["type"] == "no_login"
 
 
 async def test_the_token_budget(gw):
@@ -253,7 +220,7 @@ class ModelProvider(Upstream):
 async def gwp(db):
     from service_auth import TokenClient
 
-    runner, login, provider, auth = FakeRunner(), FakeLogin(), ModelProvider(), FakeAuthService()
+    runner, provider, auth = FakeRunner(), ModelProvider(), FakeAuthService()
 
     async def no_sleep(_):
         return None
@@ -262,7 +229,7 @@ async def gwp(db):
     sessions = Sessions(db, EventLog(db), runner, dict(PROFILES), Settings())
     up = httpx.AsyncClient(base_url="https://models.test/chatgpt", transport=httpx.MockTransport(provider),
                            auth=tokens.auth("model-provider"))
-    app = create_gateway(sessions, login, up, via_provider=True)
+    app = create_gateway(sessions, up)
     client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="https://gateway.test")
 
     async def session(profile="chat"):
@@ -275,7 +242,7 @@ async def gwp(db):
     class GW:
         pass
     g = GW()
-    g.sessions, g.login, g.provider, g.auth, g.client, g.session = sessions, login, provider, auth, client, session
+    g.sessions, g.provider, g.auth, g.client, g.session = sessions, provider, auth, client, session
     yield g
     await client.aclose()
     await up.aclose()
@@ -292,7 +259,7 @@ async def test_through_model_provider_with_our_token_and_who_asked(gwp):
     (sent,) = gwp.provider.requests
     assert str(sent.url) == "https://models.test/chatgpt/responses?v=1"
     assert sent.headers["authorization"] == "Bearer mp-token-1"                      # agent-service's own token
-    assert TOKEN not in str(sent.headers) and "chatgpt-account-id" not in sent.headers   # no login leaves
+    assert "chatgpt-account-id" not in sent.headers                                  # agent-service has no login
     assert sent.headers["x-model-caller"] == ME and sent.headers["x-model-session"] == str(row.id)
     assert headers["authorization"].split()[1] not in str(sent.headers)             # nor the capability
     assert sent.headers["session_id"] == "s"
@@ -307,21 +274,23 @@ async def test_the_token_is_cached_and_renewed_once_on_model_providers_401(gwp):
     gwp.provider.rejected.add("mp-token-1")
     assert (await gwp.client.post("/model/responses", headers=headers, json={})).status_code == 200
     assert gwp.auth.issued == 2 and gwp.provider.requests[-1].headers["authorization"] == "Bearer mp-token-2"
-    assert gwp.login.refreshed == 0                                                  # the login wasn't the problem
 
 
-async def test_an_upstream_401_still_has_the_owner_refresh(gwp):
+async def test_a_401_model_provider_keeps_is_passed_back(gwp):
+    """ChatGPT's 401 is model-provider's to handle (it owns the login, 2.4); if it still answers 401, Codex
+    sees it, after agent-service renewed its own token once."""
     row, headers = await gwp.session()
-    expired = {"detail": "the ChatGPT token expired"}
-    gwp.provider.answers += [httpx.Response(401, json=expired), httpx.Response(401, json=expired)]
+    expired = {"error": {"type": "authentication_error", "message": "the ChatGPT login was refused"}}
+    refused = json.dumps(expired).encode()
+    gwp.provider.answers += [streamed(401, refused, **{"content-type": "application/json"}) for _ in range(2)]
     r = await gwp.client.post("/model/responses", headers=headers, json={})
-    assert r.status_code == 200 and gwp.login.refreshed == 1                         # the broker owns the login
+    assert r.status_code == 401 and r.json() == expired
+    assert gwp.auth.issued == 2 and len(gwp.provider.requests) == 2
 
 
 async def test_no_token_from_auth_service_is_503(gwp):
     row, headers = await gwp.session()
     gwp.auth.down = True
-    gwp.login.signed_in = False                                                      # never consulted this way
     r = await gwp.client.post("/model/responses", headers=headers, json={})
     assert r.status_code == 503 and r.json()["error"]["type"] == "no_token"
     assert not gwp.provider.requests

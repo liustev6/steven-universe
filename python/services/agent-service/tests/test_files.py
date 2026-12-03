@@ -67,20 +67,12 @@ class FakeFiles:
                               headers={"content-type": "application/xml", "etag": '"e"', "x-other": "dropped"})
 
 
-class FakeLogin:
-    def headers(self):
-        return {"authorization": "Bearer x"}
-
-    async def refresh(self):
-        pass
-
-
 @pytest.fixture
 async def env(db):
     runner, files = FakeRunner(), FakeFiles()
     sessions = Sessions(db, EventLog(db), runner, dict(PROFILES), Settings(), None, files)
     up = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
-    gateway = create_gateway(sessions, FakeLogin(), up)
+    gateway = create_gateway(sessions, up)
 
     class Env:
         pass

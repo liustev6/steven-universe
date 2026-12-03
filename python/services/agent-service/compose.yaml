@@ -7,7 +7,6 @@
 #   /etc/agent-service/credentials/postgres_password     from OpenBao, owner 10001: agent-service's copy
 #   /etc/agent-service/postgres/password                 from OpenBao, owner 70: PostgreSQL's copy
 #   /etc/agent-service/tls/cert.pem, key.pem             agent.lan.liustev6.ca (both listeners)
-#   /var/lib/agent-service/codex-home/                   your ChatGPT login (the auth broker, C11)
 #   /var/lib/agent-service/postgres/                     the history (C8), backed up nightly (C10)
 name: agent-service
 
@@ -41,7 +40,6 @@ services:
       - /etc/agent-service/profiles.yaml:/etc/agent-service/profiles.yaml:ro
       - /etc/agent-service/tls:/etc/agent-service/tls:ro
       - /etc/agent-service/credentials:/run/secrets:ro     # client_secret, postgres_password
-      - /var/lib/agent-service/codex-home:/var/lib/agent-service/codex-home
     networks: [default, db]
     logging:
       driver: json-file

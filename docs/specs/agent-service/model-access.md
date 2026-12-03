@@ -1,11 +1,12 @@
 # Spec: model access (how a session calls the model, paid by your ChatGPT subscription)
 
-**Status: live, route A** (chosen 2026-11-11; C1 passed 2026-11-12; since CP3, 2026-11-17, the auth
-broker is part of agent-service on CT 107: [control-plane.md](control-plane.md) "The auth broker").
-Your login is on CT 107 and in OpenBao only; it's refreshed by Codex when the login itself is 6 hours
+**Status: live, route A** (chosen 2026-11-11; C1 passed 2026-11-12). The auth broker was part of
+agent-service on CT 107 from CP3 (2026-11-17); **since 2026-12-03 it is model-provider's** (CT 112,
+[model-provider.md](../model-provider.md) CP2 2.4), with the other model credentials, and this spec's
+decisions MA1–MA6 carry over there. Your login is on CT 112 and in OpenBao only
+(`kv/services/model-provider/chatgpt-login`); it's refreshed by Codex when the login itself is 6 hours
 old, and each refresh is saved to OpenBao. The milestone-1 sections below are the record of how the
-route was chosen. **Proposed (2026-12-02):** the broker moves to its own service with the other model credentials,
-[model-provider.md](../model-provider.md); this spec's decisions MA1–MA6 carry over there. Part of
+route was chosen. Part of
 [agent-service](README.md). Related: [agent-runtime.md](agent-runtime.md),
 [secrets-manager.md](../secrets-manager.md).
 

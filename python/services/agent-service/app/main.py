@@ -8,9 +8,11 @@ session's outbox, translator, capability map). Start-up, in order:
 
     1. profiles.yaml (a bad file: the service doesn't start)
     2. migrations (Alembic, to the newest; applied ones are skipped)
-    3. the login: the newer of the disk's and OpenBao's (the broker)
-    4. live sessions reloaded from PostgreSQL (C5): their runtimes' long polls reconnect
-    5. both listeners, the sweeper (timers, lost sandboxes) and the login's refresh loop
+    3. live sessions reloaded from PostgreSQL (C5): their runtimes' long polls reconnect
+    4. both listeners and the sweeper (timers, lost sandboxes)
+
+The model is reached through model-provider, which owns your login (model-provider.md CP2): agent-service
+holds none.
 
 On SIGTERM both listeners stop together; open streams get 5 s. Sessions are NOT ended: they
 survive the restart (C5), and the runtimes reconnect to the next process.
@@ -27,7 +29,6 @@ import httpx
 import uvicorn
 
 from app.api import AUDIENCE, create_api
-from app.broker import AuthBroker, OpenBaoStore
 from app.config import Settings
 from app.db import make_engine, make_sessionmaker, upgrade
 from app.file_management import FileManagement
@@ -69,27 +70,19 @@ async def serve(settings: Settings) -> None:
     engine = make_engine(url)
     db = make_sessionmaker(engine)
     runner = HttpRunner.connect(settings.RUNNER_URL, tokens)
-    store = OpenBaoStore(settings.BAO_ADDR, tokens)
-    broker = AuthBroker(settings.CODEX_HOME, store, refresh_every=settings.LOGIN_REFRESH_HOURS * 3600)
-    via_provider = bool(settings.MODEL_PROVIDER_URL)
-    model_timeout = httpx.Timeout(30.0, read=600.0)
-    if via_provider:                           # model-provider.md CP2: its connection, with our own token
-        upstream = httpx.AsyncClient(base_url=f"{settings.MODEL_PROVIDER_URL.rstrip('/')}/{settings.MODEL_CONNECTION}",
-                                     auth=tokens.auth("model-provider"), timeout=model_timeout)
-    else:
-        upstream = httpx.AsyncClient(base_url=settings.MODEL_UPSTREAM, timeout=model_timeout)
-    logger.info("the model: %s", f"through model-provider ({upstream.base_url})" if via_provider
-                else f"directly ({settings.MODEL_UPSTREAM})")
+    # The model: model-provider's connection, with our own token (model-provider.md CP2).
+    upstream = httpx.AsyncClient(base_url=f"{settings.MODEL_PROVIDER_URL.rstrip('/')}/{settings.MODEL_CONNECTION}",
+                                 auth=tokens.auth("model-provider"), timeout=httpx.Timeout(30.0, read=600.0))
+    logger.info("the model: through model-provider (%s)", upstream.base_url)
     tools = ToolsService(tokens, settings.TOOLS_MCP_URL) if settings.TOOLS_MCP_URL else None   # tools.md
     files = FileManagement(tokens, settings.FILES_URL) if settings.FILES_URL else None   # files-and-mounts.md
     sessions = Sessions(db, EventLog(db), runner, profiles, settings, tools, files)
 
-    await broker.restore()
     await sessions.load()
 
-    gateway = create_gateway(sessions, broker, upstream, via_provider=via_provider)
+    gateway = create_gateway(sessions, upstream)
     servers = [
-        listener(create_api(sessions, ServiceAuth.from_env(AUDIENCE), broker), settings.API_PORT, settings,
+        listener(create_api(sessions, ServiceAuth.from_env(AUDIENCE)), settings.API_PORT, settings,
                  access_log=True),
         # The gateway's requests (long polls, event batches) are many and routine: no access log.
         listener(gateway, settings.GATEWAY_PORT, settings, access_log=False),
@@ -103,8 +96,7 @@ async def serve(settings: Settings) -> None:
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop)
-    background = [asyncio.create_task(sessions.run_sweeper(), name="sweeper"),
-                  asyncio.create_task(broker.keep_fresh(), name="login refresh")]
+    background = [asyncio.create_task(sessions.run_sweeper(), name="sweeper")]
     try:
         async with gateway.state.mcp.session_manager.run():     # /mcp's task group (lifespan is off)
             await asyncio.gather(*(s.serve() for s in servers))
@@ -113,7 +105,6 @@ async def serve(settings: Settings) -> None:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
         await runner.aclose()
-        await store.aclose()
         await upstream.aclose()
         if files is not None:
             await files.aclose()

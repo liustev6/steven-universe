@@ -44,20 +44,12 @@ class FakeTools:
                                     structured_content={"tool": name, "arguments": arguments}), "jti-1"
 
 
-class FakeLogin:
-    def headers(self):
-        return {"authorization": "Bearer x"}
-
-    async def refresh(self):
-        pass
-
-
 @pytest.fixture
 async def env(db):
     runner, tools = FakeRunner(), FakeTools()
     sessions = Sessions(db, EventLog(db), runner, dict(PROFILES), Settings(), tools)
     up = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
-    gateway = create_gateway(sessions, FakeLogin(), up)
+    gateway = create_gateway(sessions, up)
 
     class Env:
         pass
