@@ -248,10 +248,17 @@ line of agent-service's config. **The login:** it moves only once turns run thro
 
 | # | Status | What | Done when |
 |---|---|---|---|
-| 2.1 | 🟡 | **The gateway through model-provider** (an agent-service PR, #13): with `AGENT_MODEL_PROVIDER_URL` set, the model route forwards to `<url>/chatgpt` with agent-service's own token (`TokenClient.auth("model-provider")`: fetched, cached, renewed once on model-provider's 401), `X-Model-Caller` (the session's owner) and `X-Model-Session`, and never the login's headers. Empty: today's direct route with the broker's headers (the rollback). Its checks stay: pairing, the profile's model pin, the per-turn meter. An upstream 401 still has the broker refresh: it's the owner | its tests: both modes; the token sent and the login not; the caller headers; model-provider's 401 renews the token once |
-| 2.2 | ⏳ | **Switched on:** `AGENT_MODEL_PROVIDER_URL=https://models.lan.liustev6.ca` in agent-service's `config.env`, deployed | a Hey Pi turn answered; model-provider's audit line has `client: agent-service`, `caller: service:pi-server`, the session and the usage; agent-service's meter counts the same tokens |
+| 2.1 | ✅ | **The gateway through model-provider** (an agent-service PR, #13): with `AGENT_MODEL_PROVIDER_URL` set, the model route forwards to `<url>/chatgpt` with agent-service's own token (`TokenClient.auth("model-provider")`: fetched, cached, renewed once on model-provider's 401), `X-Model-Caller` (the session's owner) and `X-Model-Session`, and never the login's headers. Empty: today's direct route with the broker's headers (the rollback). Its checks stay: pairing, the profile's model pin, the per-turn meter. An upstream 401 still has the broker refresh: it's the owner | its tests: both modes; the token sent and the login not; the caller headers; model-provider's 401 renews the token once |
+| 2.2 | 🟡 | **Switched on:** `AGENT_MODEL_PROVIDER_URL=https://models.lan.liustev6.ca` in agent-service's `config.env`, deployed | a Hey Pi turn answered; model-provider's audit line has `client: agent-service`, `caller: service:pi-server`, the session and the usage; agent-service's meter counts the same tokens |
 | 2.3 | ⏳ | **Measured** (CP1's 1.7, on real traffic): the same request direct and through model-provider, compared byte for byte apart from ids; the added latency over 20 calls | MP11: ≤ 5 ms median added; CP1's "done when" but the pipeline (1.5) |
 | 2.4 | ⏳ | **The login moves:** the broker in model-provider's `app/openai/`, its write policy (`kv/services/model-provider/chatgpt-login`), seeded from agent-service's copy, sign-in by device code on CT 112; then agent-service's broker deleted, its OpenBao path and policy retired, its `/v1/status` without `login`, the status page reading model-provider's | its next refresh saved by model-provider; agent-service holds no login |
+
+**Progress (2026-12-03):** 2.1 merged (#13), deployed by the pipeline. 2.2 on (#14): agent-service logs
+`the model: through model-provider`; a real turn (`agent ask -p pi`, 1.8 s) is in model-provider's audit as
+`client: agent-service, caller: service:agent-cli` with its session. Open: the audit's `usage` was null,
+because ChatGPT's Codex endpoint sends no `content-type` (fixed in #15), so the meters' match is still to
+check, and a turn from Hey Pi itself (`caller: service:pi-server`). Beside CP2: the playground is a client
+(`chatgpt/`, #14), its first call audited as `client: playground`.
 
 **Known limit until 2.4:** when ChatGPT refuses the access token, agent-service's broker refreshes and
 saves, but model-provider answers 401 until it re-reads the copy: at once on the next 401 if its last
@@ -265,7 +272,7 @@ token expires, and the follower picks that up within 5 minutes.
 | Q5 | Does Anthropic accept the setup-token from model-provider, and does it need a header Claude Code would add itself? ("To check in CP3") | CP3 |
 | Q2 | How does an agent on a caller's own host present a token that refreshes? Claude Code: `apiKeyHelper` fetching the service's token (re-run every 5 minutes, below its 10-minute life). Codex reads its provider key from an environment variable once, so a local relay that adds the token, as the gateway does? | CP4 |
 | Q3 | Where usage lives once it's more than log lines: a small PostgreSQL in model-provider, or the logs shipped somewhere? | the ledger and quotas |
-| Q4 | Does the Codex endpoint carry the plan's windows in response headers (`x-codex-*`), or only in Codex's own notifications? | what `/v1/status` can show (MP8) |
+| Q4 | ~~Does the Codex endpoint carry the plan's windows in response headers?~~ **Yes** (seen 2026-12-03): `x-codex-primary-*` (the 5-hour window: used %, reset), `x-codex-secondary-*` (the week), `x-codex-plan-type`, `x-codex-active-limit`, `x-codex-credits-*`; also `x-codex-turn-state`, a conversation's encrypted state, not a figure. No `content-type`, no `x-request-id` | — |
 
 ## Not chosen
 | Option | Why not |

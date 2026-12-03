@@ -142,7 +142,7 @@ curl -s https://sandbox-runner.lan.liustev6.ca/health                # sandbox-r
 curl -s -o /dev/null -w "%{http_code}\n" http://ha.lan.liustev6.ca/manifest.json   # Home Assistant: 200 (plain HTTP, home-assistant.md H4)
 curl -s https://agent.lan.liustev6.ca/health                       # agent-service: "healthy"
 curl -s https://models.lan.liustev6.ca/health                      # model-provider: "healthy"
-ssh agent-host 'agent ask -p voice "say ok"'                       # a real turn, end to end
+ssh agent-host 'agent ask -p pi "say ok"'                          # a real turn, end to end (through model-provider)
 ssh pve01 'pct list; qm list; pct exec 100 -- systemctl is-active cloudflared'
 ```
 The deeper check is the deploy: re-running `infra/deployment/deploy.sh auth-service` and
