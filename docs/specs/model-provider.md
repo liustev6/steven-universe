@@ -72,8 +72,10 @@ and the usage in the stream, as the gateway does today.
 | `GET /v1/status` | `status:read`, for the lab's status page: per connection, signed in, the login's age, saved to OpenBao, the latest plan snapshot (the 5-hour and weekly windows), requests and tokens since start. Counts only, never secrets or callers' content |
 | `GET /health` | liveness, no token |
 
-**Sign-in, on CT 112 only** (`ssh models-host model-provider login chatgpt`): a device code to
-approve on your phone, as `python -m app.broker login` today. Status: `model-provider status`.
+**Sign-in, on CT 112 only** (in `/opt/steven-universe/python/services/model-provider`:
+`docker compose exec model-provider python -m app.openai login`): a device code to approve on your
+phone, saved to OpenBao at once. `… python -m app.openai status` shows it (never a token), and
+`… refresh` refreshes it now.
 
 ## Auth on each hop
 | Hop | Credential | Checked by |
@@ -258,6 +260,18 @@ line of agent-service's config. **The login:** it moves only once turns run thro
 | 2.2 | ✅ | **Switched on:** `AGENT_MODEL_PROVIDER_URL=https://models.lan.liustev6.ca` in agent-service's `config.env`, deployed | a Hey Pi turn answered; model-provider's audit line has `client: agent-service`, `caller: service:pi-server`, the session and the usage; agent-service's meter counts the same tokens |
 | 2.3 | ✅ | **Measured** (CP1's 1.7, on real traffic): the same request direct and through model-provider, compared byte for byte apart from ids; the added latency over 20 calls | MP11: ≤ 5 ms median added; CP1's "done when" but the pipeline (1.5) |
 | 2.4 | ⏳ | **The login moves:** the broker in model-provider's `app/openai/`, its write policy (`kv/services/model-provider/chatgpt-login`), seeded from agent-service's copy, sign-in by device code on CT 112; then agent-service's broker deleted, its OpenBao path and policy retired, its `/v1/status` without `login`, the status page reading model-provider's | its next refresh saved by model-provider; agent-service holds no login |
+
+**2.4's steps.** Refresh tokens rotate, so at no moment may both services refresh (MA2). agent-service
+stops first; for the minutes between the two deploys nobody refreshes (the token lasts days, a refresh
+is due every 6 hours), and model-provider then takes over from the copy agent-service left.
+
+| # | Status | What | Done when |
+|---|---|---|---|
+| 2.4a | ⏳ | **OpenBao** (`tofu apply`, yours): model-provider's policy may read and write `kv/services/model-provider/chatgpt-login`, and still read agent-service's copy (the seed) | `tofu plan` shows only that policy changed |
+| 2.4b | ⏳ | **agent-service without a login:** `app/broker/` deleted, and with it the direct route (`AGENT_MODEL_UPSTREAM`), `CODEX_HOME`, the OpenBao client; the model route only through model-provider (an upstream 401 is model-provider's to handle; its own 401 still renews agent-service's token once); `/v1/status` without `login`. Pushed and deployed **alone, first** | its tests pass; deployed, a Hey Pi turn answered; its log has no refresh |
+| 2.4c | ⏳ | **model-provider owns the login:** the broker in `app/openai/` (Codex refreshes it, MA2: every 6 hours by the login's own `last_refresh`, and on an upstream 401, one at a time; saved to its path after each refresh; at start the newest of its disk, its path and the seed); `python -m app.openai login` (device code) and `status` on CT 112; the Codex SDK in its image; its disk on a volume; `/v1/status` with `ok`. Pushed after 2.4b is live | its tests pass; deployed, its log shows the login restored from the seed and saved to its own path; a Hey Pi turn answered |
+| 2.4d | ⏳ | **The status page reads model-provider's** `/v1/status` (api-service's targets; it already holds `status:read` there) | the page shows model-provider, signed in |
+| 2.4e | ⏳ | **Retired:** a refresh by model-provider (`python -m app.openai refresh`, or the next 6-hourly one) saved to its path; then agent-service's OpenBao role, policy and `secrets-manager` grant removed, model-provider's read of the seed removed (`tofu apply`, the policy), the old secret and CT 107's `auth.json` deleted | CP2's "done when": its next refresh saved by model-provider; agent-service holds no login |
 
 **Progress (2026-12-03):** 2.1 merged (#13), deployed by the pipeline. 2.2 on (#14): agent-service logs
 `the model: through model-provider`; a real turn (`agent ask -p pi`, 1.8 s) is in model-provider's audit as

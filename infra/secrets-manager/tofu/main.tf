@@ -85,14 +85,17 @@ resource "vault_jwt_auth_backend_role" "agent_service" {
   token_max_ttl   = 600
 }
 
-# model-provider (CT 112; docs/specs/model-provider.md CP1): a token for aud=secrets-manager,
-# sub=service:model-provider, gets a 10-minute OpenBao token that may only READ agent-service's
-# ChatGPT login. During CP1 it follows that login (agent-service owns and refreshes it); it never
-# writes, so the two can't break each other's refresh (model-access.md MA2). CP2 moves the login here.
+# model-provider (CT 112; docs/specs/model-provider.md MP9, CP2 2.4): a token for aud=secrets-manager,
+# sub=service:model-provider, gets a 10-minute OpenBao token that may read and write ONE secret: the
+# ChatGPT login it owns, saved after every refresh and restored on a new disk. Until 2.4e it may also
+# READ agent-service's old copy, the seed it starts from; agent-service no longer refreshes it (2.4b),
+# so there is one refresher (model-access.md MA2).
 resource "vault_policy" "model_provider_login" {
   name   = "model-provider-login"
   policy = <<-EOT
-    # agent-service's ChatGPT login, followed (model-provider.md CP1): read only.
+    # model-provider's ChatGPT login (model-provider.md MP9): read and write, nothing else.
+    path "kv/data/services/model-provider/chatgpt-login" { capabilities = ["read", "create", "update"] }
+    # agent-service's old copy, the seed (CP2 2.4): read only, removed in 2.4e.
     path "kv/data/services/agent-service/codex_auth" { capabilities = ["read"] }
   EOT
 }
