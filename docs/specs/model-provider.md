@@ -1,6 +1,6 @@
 # Spec: model-provider (every model credential, one service, each agent in its own protocol)
 
-**Status: proposed** (2026-12-02), not built. It takes over agent-service's auth broker
+**Status: building** (2026-12-02): CP1 in progress ("Checkpoints"). It takes over agent-service's auth broker
 ([model-access.md](agent-service/model-access.md)) and adds Claude. Related:
 [auth-service.md](auth-service.md) (grants), [agent-service](agent-service/README.md) (the gateway,
 the first caller), [secrets-manager.md](secrets-manager.md), [boot.md](boot.md),
@@ -155,7 +155,7 @@ ledger). The last sentence quoted above isn't limited to serving others, which i
 accepts. **If Anthropic objects, or the account is flagged:** the `claude` connection is removed.
 No API-key connection is planned in its place.
 
-**To check in step 4 (as C1 was for ChatGPT):** does Anthropic accept the token when model-provider
+**To check in CP3 (as C1 was for ChatGPT):** does Anthropic accept the token when model-provider
 sends it, with Claude Code's own headers passed through? Claude Code adds what a subscription login
 needs only when it holds the login itself; here it holds model-provider's caller token instead, so
 any header the subscription path needs must be found and added by model-provider. That is answered
@@ -186,22 +186,56 @@ model-provider logs alongside `X-Model-Session`.
 | **secrets-manager** | model-provider's role: read its deploy secrets, read and write its login; agent-service's login path retired after the cut-over |
 | **boot.md, lxc-setup** | CT 112 in the container table, boot order 2 (before agent-service, 3) |
 
-## Build order
-| Step | What | Done when |
-|---|---|---|
-| 1 | This spec reviewed; the policy change | merged; auth-service deployed by hand, the diff shown |
-| 2 | **model-provider with the `chatgpt` connection:** CT 112 (lxc-setup), the service (pass-through, grants, usage, status), its tests; deployed by hand, then the pipeline. The login restored from agent-service's OpenBao copy, **not refreshed yet** (a flag) | `/health`, `/v1/status` signed in; a real Responses call through it from CT 107 with agent-service's token; a refused model is a 403 Codex shows |
-| 3 | **The cut-over**, right after agent-service's broker has refreshed (so neither needs to for hours): agent-service deployed with the gateway pointing at model-provider and its broker gone, then model-provider's refresh turned on | a Hey Pi turn answered through model-provider; the hop measured against MP11; agent-service holds no login (its OpenBao path read-only, then deleted); the next refresh saved by model-provider |
-| 4 | **The `claude` connection:** your `claude setup-token` token in OpenBao (`kv/services/model-provider/claude_oauth_token`), delivered as a file; the "To check" question answered by a real request | Claude Code (unmodified, with a test client's token through `apiKeyHelper`) answers and edits a file through model-provider, on your plan; usage logged; a model outside the grant refused in Anthropic's shape |
-| 5 | **doppelwerk as the second caller**: its client, its grant, its relay or helper | a review run end to end on doppelwerk, audited under `service:doppelwerk` |
-| Later | the ledger and per-caller quotas (MA6's "across sessions"); admission by the plan's windows; a Claude Code engine in agent-runtime and the gateway's Messages meter; per-caller profiles in agent-service | each its own spec change |
+## Checkpoints
+**How this works** (as agent-service's [tracker](agent-service/tracker.md)): a checkpoint (CP) is one
+slice that works end to end and retires a named risk; it's done when its "done when" is **measured**,
+not when the code exists. Sub-checkpoints are written only for the CP being built; later ones stay one
+line until they start. When a CP is done: its date and commit here, its sub-checkpoints collapsed, its
+measured results moved into the decisions. **Status:** ✅ done · 🟡 in progress · ⏳ not started.
+
+**Rules for every CP:**
+1. **No credential leaves model-provider:** never in a response, an error, a log line or a sandbox;
+   checked again at each CP, not assumed.
+2. **Every hop authenticated:** a request without a valid token, or outside its grant, is refused in
+   the caller's protocol (MP6), and the refusal is tested.
+3. **No real model call in a deploy's smoke test** (A15): it mustn't spend a plan.
+4. **Each CP ends with a demo you run yourself.**
+
+| CP | Status | Built | Risk it retires | Done when |
+|---|---|---|---|---|
+| 0 | ✅ 2026-12-02 (`7905a8e`) | the design: this spec | building the wrong thing | the spec is agreed |
+| 1 | 🟡 | **model-provider with the `chatgpt` connection, beside agent-service:** CT 112, the service, the policy; the login only **followed** (read from agent-service's OpenBao copy, never refreshed here), so agent-service stays the login's one owner | does a relay keep Codex's protocol intact, fast enough, with grants that hold? | a real Responses stream through model-provider with agent-service's token, byte-identical to the direct one; added latency measured against MP11 (≤ 5 ms median); a model outside the grant and a missing token refused in OpenAI's shape; no token in its logs; deployed by the pipeline with its smoke test |
+| 2 | ⏳ | **the cut-over:** the gateway forwards to model-provider; agent-service's broker deleted; model-provider becomes the login's owner (refresh, save) | one owner of the login through the move; one more hop on every voice turn | a Hey Pi turn answered through model-provider; its next refresh saved by model-provider; agent-service holds no login (its OpenBao path deleted); the status page shows the login from model-provider |
+| 3 | ⏳ | **the `claude` connection** on your plan (MP12) | does Anthropic take the token from a relay (Q5)? | Claude Code on your Mac, unmodified, through model-provider (`apiKeyHelper` with a test client's token) answers and edits a file on your plan; usage read from the Messages stream; a model outside the grant refused in Anthropic's shape |
+| 4 | ⏳ | **doppelwerk as a caller** (Q2) | an agent on another host, with a token that outlives its run | a review run end to end on doppelwerk, audited under `service:doppelwerk` |
+| Later | ⏳ | the ledger and per-caller quotas (Q3); admission by the plan's windows (MA6); a Claude Code engine in agent-runtime with the gateway's Messages meter; per-caller profiles in agent-service | | each its own spec change |
+
+```
+CP1 ─▶ CP2 ─▶ CP3 ─▶ CP4
+```
+
+### CP1, model-provider beside agent-service
+**Following the login, not owning it:** agent-service's broker keeps refreshing and saving the login
+to `kv/services/agent-service/codex_auth` (MA3). In CP1 model-provider only **reads** that copy (a
+read-only OpenBao policy), uses its access token, and on a 401 re-reads it once; it never refreshes.
+Two refreshers would break each other (MA2); a follower can't. CP2 turns the follower into the owner.
+
+| # | Status | What | Done when |
+|---|---|---|---|
+| 1.1 | ⏳ | **The policy:** the `model-provider` audience (`models:call`, `status:read`, `model_access`, `requires_details`); grants: agent-service `chatgpt/`, api-service `status:read`, smoke-test a model no request uses (`chatgpt/smoke-test`) and `status:read`. A PR; auth-service deployed by hand | the policy check passes; the deploy's diff shows exactly these; a smoke-test token carries `model_access` |
+| 1.2 | ⏳ | **The service, with tests:** `python/services/model-provider/`: the relay (`/{connection}/{path}`, streams unbuffered, MP2, MP7, MP11), the grant check on the body's model (MP5), refusals in OpenAI's shape (MP6), the Responses usage reader and the audit line (MP8), `/v1/connections`, `/v1/status`, `/health`; `connections.yaml`; the login follower; the Messages pieces (usage reader, refusal shape) built and tested now, used in CP3 | its tests pass in CI, among them: a stream relayed byte for byte, split chunks, a client disconnect closing the upstream, every refusal's shape, no credential in any response or log |
+| 1.3 | ⏳ | **CT 112** ([lxc-setup](../lxc-setup.md) part 1): the container, Docker, the DHCP reservation, `models.lan.liustev6.ca` in Cloudflare, `models-host` over SSH, boot order 2 in [boot.md](boot.md) | the container survives a reboot with Docker up; the name resolves |
+| 1.4 | ⏳ | **Its configuration and secrets:** `infra/services/model-provider/` (`deploy.yaml`, `config.env`, `connections.yaml`); its OpenBao role, reading agent-service's login copy (`tofu apply`); its auth-service client secret | `tofu plan` shows only the new role; the secret is a host-only file |
+| 1.5 | ⏳ | **First deploy by hand, then the pipeline:** the certificate, the smoke test (no model call: a refused model, `/v1/connections`, `/v1/status`), the deployer's allowlist and pinned host key | `https://models.lan.liustev6.ca/health` answers; a push deploys it and the smoke test passes |
+| 1.6 | ⏳ | **The firewall** on CT 112 (MP13): in from agent-service, doppelwerk, api-service and pve01 only | a check from another container is refused; the callers still reach it |
+| 1.7 | ⏳ | **Measured, from CT 107:** a real Responses call with agent-service's token, through model-provider and directly, compared; the added latency over 20 calls; a refused model, a missing token; the logs searched for the token | CP1's "done when" |
 
 ## Open questions
 | # | Question | Decides |
 |---|---|---|
 | Q1 | ~~Which Claude credential?~~ **Your subscription's `setup-token`, for personal prototypes** (MP12, your decision, 2026-12-02); if it's ever ruled out, the connection is removed | — |
-| Q5 | Does Anthropic accept the setup-token from model-provider, and does it need a header Claude Code would add itself? ("To check in step 4") | step 4 |
-| Q2 | How does an agent on a caller's own host present a token that refreshes? Claude Code: `apiKeyHelper` fetching the service's token (re-run every 5 minutes, below its 10-minute life). Codex reads its provider key from an environment variable once, so a local relay that adds the token, as the gateway does? | step 5 |
+| Q5 | Does Anthropic accept the setup-token from model-provider, and does it need a header Claude Code would add itself? ("To check in CP3") | CP3 |
+| Q2 | How does an agent on a caller's own host present a token that refreshes? Claude Code: `apiKeyHelper` fetching the service's token (re-run every 5 minutes, below its 10-minute life). Codex reads its provider key from an environment variable once, so a local relay that adds the token, as the gateway does? | CP4 |
 | Q3 | Where usage lives once it's more than log lines: a small PostgreSQL in model-provider, or the logs shipped somewhere? | the ledger and quotas |
 | Q4 | Does the Codex endpoint carry the plan's windows in response headers (`x-codex-*`), or only in Codex's own notifications? | what `/v1/status` can show (MP8) |
 
