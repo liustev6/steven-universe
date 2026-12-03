@@ -3,8 +3,8 @@
 # A connection's name is the first segment of its routes (/chatgpt/responses) and of its grants'
 # locations in auth-service's policy (model_access: chatgpt/gpt-5.5, or chatgpt/ for every model).
 connections:
-  # Your ChatGPT plan, for Codex (OpenAI's Responses API, as Codex calls it when signed in). CP1:
-  # the login followed from agent-service's copy.
+  # Your ChatGPT plan, for Codex (OpenAI's Responses API, as Codex calls it when signed in). The login
+  # is owned here (MP9): refreshed by Codex, saved to OpenBao.
   chatgpt:
     protocol: openai-responses
     upstream: https://chatgpt.com/backend-api/codex

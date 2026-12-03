@@ -4,3 +4,4 @@ uvicorn[standard]==0.54.0
 pydantic-settings==2.16.2
 httpx==0.28.1            # the upstreams, OpenBao (service-auth uses it too)
 PyYAML==6.0.3            # connections.yaml
+openai-codex==0.167.2    # the ChatGPT login: Codex signs in and refreshes (MA2); installs the codex binary (as libs/agent-runtime)

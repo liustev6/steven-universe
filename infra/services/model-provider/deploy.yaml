@@ -17,13 +17,15 @@ health: https://models.lan.liustev6.ca/health
 smoke_test:
   script: python/services/model-provider/scripts/smoke_test.py
   secret: /root/.secrets/smoke-test-client   # delivered from kv/shared/smoke_test_client_secret
+hooks:
+  pre_start: infra/services/model-provider/hooks/pre-start.sh   # the login's folder (CP2 2.4)
 certificate:
   name: models.lan.liustev6.ca
   hook: python/services/model-provider/scripts/cert-hook.sh   # -> /usr/local/sbin/model-provider-cert-hook
 
 # Managed secrets: values in OpenBao at kv/<from>, written to <to> (mode 600) on every deploy.
-# CP1: none of its own. The ChatGPT login isn't one: model-provider reads it from OpenBao itself, as
-# agent-service's broker saves it (model-provider.md CP1, "Following the login").
+# None of its own. The ChatGPT login isn't one: model-provider owns it, saves it to OpenBao after each
+# refresh and restores it from there itself (MP9; /var/lib/model-provider/codex-home on the host).
 secrets:
   - from: shared/smoke_test_client_secret
     to: /root/.secrets/smoke-test-client

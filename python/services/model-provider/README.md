@@ -15,7 +15,7 @@ the only process that holds a model credential or calls a model provider.
 
 | Connection | Protocol | Credential |
 |---|---|---|
-| `chatgpt` | `openai-responses` (Codex) | your ChatGPT login. **CP1: followed**: agent-service owns it and saves it to OpenBao after each refresh; model-provider reads that copy (role `model-provider`, read-only) at start, every 5 minutes, and once more when the upstream answers 401. It never refreshes |
+| `chatgpt` | `openai-responses` (Codex) | your ChatGPT login, **owned here** (MP9): refreshed by Codex in this process only (every 6 hours by the login's own age, and when the upstream answers 401: one refresh for every request that hit it, then each retries once), saved to OpenBao (`kv/services/model-provider/chatgpt-login`) after each refresh; at start the newest of the disk (`/var/lib/model-provider/codex-home`), that copy and the seed (agent-service's old copy, until CP2's 2.4e) |
 | `claude` (CP3) | `anthropic-messages` (Claude Code) | your Claude plan's `claude setup-token`, a host-only file read at each request |
 
 **Per request:** the token is checked; the body's top-level `model` is checked against the grant
@@ -32,12 +32,18 @@ Refusals of our own are in the connection's protocol (OpenAI's `{"error": {...}}
 
 | Where | What |
 |---|---|
-| `app/openai/` | `responses.py`: Codex's protocol (header rules, refusal shape, usage reader); `login.py`: your ChatGPT login (CP1 follows it; CP2's broker lands here) |
+| `app/openai/` | `responses.py`: Codex's protocol (header rules, refusal shape, usage reader); `login.py`: your ChatGPT login (headers, refresh, the OpenBao copy); `codex.py`: the Codex SDK calls (sign-in, refresh); `__main__.py`: the login's commands |
 | `app/claude/` | `messages.py`: Claude Code's protocol; `token.py`: your Claude plan's setup-token |
 | `app/providers.py` | the one list of providers, by the names `connections.yaml` uses |
 | `app/protocol.py`, `app/credential.py` | what every protocol and credential has (the base classes, the headers never sent upstream) |
 | `app/api.py`, `app/access.py` | the routes and the relay; the grant decision |
-| `app/openbao.py`, `app/connections.py`, `app/config.py`, `app/main.py` | OpenBao (read-only), connections.yaml, settings, the process |
+| `app/openbao.py`, `app/connections.py`, `app/config.py`, `app/main.py` | OpenBao (one secret per store: read, write), connections.yaml, settings, the process |
+
+**The login's commands** (on CT 112, in `/opt/steven-universe/python/services/model-provider`; tokens are never printed):
+
+    docker compose exec model-provider python -m app.openai status    signed in? how old? saved?
+    docker compose exec model-provider python -m app.openai login     sign in once, by device code (a new plan, a lost login)
+    docker compose exec model-provider python -m app.openai refresh   refresh now (Codex), then save
 
 **Develop:**
 

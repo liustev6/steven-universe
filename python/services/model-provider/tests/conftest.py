@@ -1,6 +1,6 @@
 """Test helpers: a fake issuer signing real ES256 tokens (model_access details, as auth-service's policy
 issues them), fake upstreams that stream like OpenAI's and Anthropic's, a fake OpenBao copy of the
-login, and model-provider's app wired to them."""
+login and a fake Codex refresh, and model-provider's app wired to them."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import asyncio
 import json
 import time
 import uuid
+from datetime import UTC, datetime
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +25,7 @@ from app.api import create_app
 from app.connections import Connection
 from app.claude.token import TokenFile
 from app.openai.login import ChatGPTLogin
+from app.openbao import StoreError
 
 ISSUER = "https://auth.test"
 ACCESS_TOKEN = "chatgpt-access-token-0123456789"
@@ -106,12 +108,13 @@ class Upstream:
 
 
 class FakeStore:
-    """agent-service's OpenBao copy of the login (it owns it; model-provider only reads)."""
-    path = "services/agent-service/codex_auth"
+    """An OpenBao copy of the login: model-provider's own (read and write) or the seed (read only)."""
+    path = "services/model-provider/chatgpt-login"
 
-    def __init__(self, token: str | None = ACCESS_TOKEN):
-        self.loads = 0
-        self.bundle = self.login(token) if token else None
+    def __init__(self, token: str | None = None, last: str = "2026-12-02T08:00:00Z"):
+        self.loads = self.saves = 0
+        self.broken = False
+        self.bundle = self.login(token, last) if token else None
 
     @staticmethod
     def login(token: str, last: str = "2026-12-02T08:00:00Z") -> str:
@@ -120,7 +123,37 @@ class FakeStore:
 
     async def load(self) -> str | None:
         self.loads += 1
+        if self.broken:
+            raise StoreError("OpenBao is sealed")
         return self.bundle
+
+    async def save(self, bundle: str) -> None:
+        if self.broken:
+            raise StoreError("OpenBao is sealed")
+        self.bundle, self.saves = bundle, self.saves + 1
+
+    async def aclose(self) -> None:
+        pass
+
+
+class FakeCodex:
+    """Codex's refresh: rewrites auth.json with the next token and a new last_refresh."""
+
+    def __init__(self, token: str = NEW_ACCESS_TOKEN, fail: Exception | None = None):
+        self.token, self.fail, self.calls = token, fail, 0
+
+    async def __call__(self, codex_home: Path) -> None:
+        self.calls += 1
+        await asyncio.sleep(0.01)
+        if self.fail is not None:
+            raise self.fail
+        now = datetime.now(UTC).isoformat().replace("+00:00", "Z")
+        (codex_home / "auth.json").write_text(FakeStore.login(self.token, now))
+
+
+def write_login(home: Path, token: str = ACCESS_TOKEN, last: str = "2026-12-02T08:00:00Z") -> None:
+    home.mkdir(parents=True, exist_ok=True)
+    (home / "auth.json").write_text(FakeStore.login(token, last))
 
 
 class Clock:
@@ -139,6 +172,7 @@ class Rig:
     claude: Upstream
     store: FakeStore
     login: ChatGPTLogin
+    codex: FakeCodex
     clock: Clock
 
     def auth(self, *locations: str, **kw) -> dict[str, str]:
@@ -148,7 +182,8 @@ class Rig:
 
 @pytest.fixture
 def rig(tmp_path: Path) -> Rig:
-    issuer, store, clock = FakeIssuer(), FakeStore(), Clock()
+    issuer, store, clock, codex = FakeIssuer(), FakeStore(), Clock(), FakeCodex()
+    write_login(tmp_path / "codex-home")
     chatgpt = Upstream()
     claude = Upstream(stream=messages_stream(), headers={
         "content-type": "text/event-stream", "request-id": "req_claude", "anthropic-ratelimit-unified-status": "allowed",
@@ -159,7 +194,7 @@ def rig(tmp_path: Path) -> Rig:
         "chatgpt": Connection("chatgpt", "openai-responses", "https://chatgpt.test/backend-api/codex", "chatgpt-login"),
         "claude": Connection("claude", "anthropic-messages", "https://anthropic.test", "token-file", token_file),
     }
-    login = ChatGPTLogin(store, reread_min=10, clock=clock)
+    login = ChatGPTLogin(tmp_path / "codex-home", store, refresh_min=10, refresher=codex, clock=clock)
     credentials = {"chatgpt": login, "claude": TokenFile(token_file)}
     upstreams = {"chatgpt": httpx.AsyncClient(transport=httpx.MockTransport(chatgpt.handler)),
                  "claude": httpx.AsyncClient(transport=httpx.MockTransport(claude.handler))}
@@ -168,7 +203,7 @@ def rig(tmp_path: Path) -> Rig:
     app = create_app(connections, credentials, upstreams, ServiceAuth(verifier), max_request_bytes=4096,
                      revision="test")
     with TestClient(app) as client:
-        yield Rig(client, issuer, chatgpt, claude, store, login, clock)
+        yield Rig(client, issuer, chatgpt, claude, store, login, codex, clock)
 
 
 def run(coro):

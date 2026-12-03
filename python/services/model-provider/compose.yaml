@@ -5,6 +5,7 @@
 #   /etc/model-provider/config.env, connections.yaml       from infra/services/model-provider/, by every deploy
 #   /etc/model-provider/credentials/client_secret          host-only (add-client.sh): its auth-service identity
 #   /etc/model-provider/tls/cert.pem, key.pem               models.lan.liustev6.ca
+#   /var/lib/model-provider/codex-home/                    your ChatGPT login, owned here (MP9; the pre-start hook makes it)
 name: model-provider
 
 services:
@@ -34,6 +35,7 @@ services:
       - /etc/model-provider/connections.yaml:/etc/model-provider/connections.yaml:ro
       - /etc/model-provider/tls:/etc/model-provider/tls:ro
       - /etc/model-provider/credentials:/run/secrets:ro     # client_secret (later the Claude token)
+      - /var/lib/model-provider/codex-home:/var/lib/model-provider/codex-home   # auth.json, rewritten by Codex
     logging:
       driver: json-file
       options: {max-size: "10m", max-file: "5"}

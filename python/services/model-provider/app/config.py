@@ -18,12 +18,15 @@ class Settings(BaseSettings):
     TLS_DIR: Path = Path("/etc/model-provider/tls")
     CONNECTIONS_FILE: Path = Path("/etc/model-provider/connections.yaml")
 
-    # The ChatGPT login (MP9). CP1 follows agent-service's copy and never refreshes it: one owner (MA2).
+    # The ChatGPT login (MP9, CP2 2.4): owned here, refreshed by Codex in this process only (MA2), saved
+    # to OpenBao after each refresh; at start the newest of the disk, its own copy and the seed.
     BAO_ADDR: str = "https://bao.lan.liustev6.ca:8200"
     BAO_ROLE: str = "model-provider"
-    CHATGPT_LOGIN_PATH: str = "services/agent-service/codex_auth"
-    LOGIN_REREAD_SECONDS: float = 300.0                    # re-read the owner's copy this often
-    LOGIN_REREAD_MIN_SECONDS: float = 10.0                 # and on a 401, at most this often
+    CODEX_HOME: Path = Path("/var/lib/model-provider/codex-home")   # auth.json, rewritten by Codex
+    CHATGPT_LOGIN_PATH: str = "services/model-provider/chatgpt-login"
+    CHATGPT_LOGIN_SEED_PATH: str = ""                      # agent-service's old copy until 2.4e; empty: none
+    LOGIN_REFRESH_HOURS: float = 6.0                       # by the login's own last_refresh
+    LOGIN_REFRESH_MIN_SECONDS: float = 10.0                # after a failed refresh, no other before this
 
     # Upstream: one pool per connection, kept alive (MP11). Reads are long: a model may think.
     CONNECT_TIMEOUT_SECONDS: float = 10.0

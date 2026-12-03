@@ -16,9 +16,11 @@ ARG REVISION=unknown
 LABEL org.opencontainers.image.title="model-provider" \
       org.opencontainers.image.source="https://github.com/liustev6/steven-universe" \
       org.opencontainers.image.revision="${REVISION}"
+# HOME on the tmpfs: the codex binary may write caches there (the root filesystem is read-only).
 ENV PATH=/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    HOME=/tmp \
     MODELS_REVISION=${REVISION}
 
 # Fixed uid/gid: /etc/model-provider (the certificate) on the host is owned by 10001.

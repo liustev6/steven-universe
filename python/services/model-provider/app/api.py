@@ -8,7 +8,7 @@
 The relay, per request: the token (an auth-service token, aud=model-provider); the grant against the
 model the body names (MP5); the caller's credential swapped for the connection's (MP7); the upstream's
 answer streamed back unbuffered, its usage read as it passes (MP8); one audit line. A 401 from the
-upstream re-reads the credential once and retries. Refusals of our own are in the connection's
+upstream asks the credential (the ChatGPT login refreshes) and retries once if it says so. Refusals of our own are in the connection's
 protocol (MP6): 403, never 429, which both agents would retry.
 """
 
@@ -117,8 +117,10 @@ def create_app(connections: dict[str, Connection], credentials: dict[str, Creden
             return problem(p.status_code, "Unauthorized" if p.status_code == 401 else "Unavailable", str(p.detail), p.headers)
         if access.STATUS_SCOPE not in p.scopes:
             return problem(403, "Forbidden", f"this route needs the scope {access.STATUS_SCOPE}")
-        return {"revision": revision, "connections": {
-            name: {"protocol": c.protocol, "credential": credentials[name].status(),
+        states = {name: credentials[name].status() for name in connections}
+        ok = all(st.get("signed_in", False) for st in states.values())      # api-service's status page reads it
+        return {"ok": ok, "revision": revision, "connections": {
+            name: {"protocol": c.protocol, "credential": states[name],
                    "requests": counts[name].requests, "refused": counts[name].refused,
                    "tokens": counts[name].tokens, "plan": counts[name].plan}
             for name, c in connections.items()}}
@@ -172,7 +174,7 @@ def create_app(connections: dict[str, Connection], credentials: dict[str, Creden
 
         try:
             resp = await send()
-            if resp.status_code == 401 and await credential.unauthorized():   # the owner refreshed: once more
+            if resp.status_code == 401 and await credential.unauthorized():   # refreshed: once more
                 await resp.aclose()
                 resp = await send()
         except NotSignedIn as exc:

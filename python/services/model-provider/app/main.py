@@ -2,7 +2,7 @@
 
 At start: the connections (connections.yaml), one kept-alive upstream pool and one credential each,
 made by its provider (app/providers.py), then each credential's background work (`run()`: the ChatGPT
-login is read and followed; a sealed OpenBao mustn't keep the service down, and requests until then
+login is restored and kept fresh; a sealed OpenBao mustn't keep the service down, and requests until then
 answer 503 in their protocol). Nothing here is specific to a provider.
 """
 

@@ -15,8 +15,8 @@ from service_auth.verifier import JWKSCache, TokenVerifier
 from app.api import create_app
 from app.connections import Connection
 from app.openai.login import ChatGPTLogin
-from tests.conftest import (ACCESS_TOKEN, ISSUER, NEW_ACCESS_TOKEN, SECRETS, FakeIssuer, FakeStore,
-                            messages_stream, responses_stream)
+from tests.conftest import (ACCESS_TOKEN, ISSUER, NEW_ACCESS_TOKEN, SECRETS, FakeCodex, FakeIssuer, FakeStore,
+                            messages_stream, responses_stream, write_login)
 
 CODEX_BODY = {"model": "gpt-5.5", "input": "hi", "stream": True}
 CLAUDE_BODY = {"model": "claude-opus-5-5", "max_tokens": 64, "messages": [{"role": "user", "content": "hi"}]}
@@ -188,7 +188,7 @@ def test_a_request_too_large(rig):
 
 
 def test_not_signed_in_is_503(rig, caplog):
-    rig.store.bundle = None
+    rig.login.auth_file.unlink()
     r = rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
     assert r.status_code == 503 and openai_error(r) == "api_error"
     assert not rig.chatgpt.requests
@@ -212,32 +212,40 @@ def test_refusals_are_counted_and_audited(rig, caplog):
     assert status["connections"]["chatgpt"]["refused"] == 1
 
 
-# ---- the followed login and an upstream 401 -------------------------------------------------------------
-def test_a_401_rereads_the_owners_copy_and_retries_once(rig):
-    rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)   # reads the login
-    rig.store.bundle = FakeStore.login(NEW_ACCESS_TOKEN)                         # the owner refreshed
-    rig.clock.now += 60
+# ---- the owned login and an upstream 401 ----------------------------------------------------------------
+def test_a_401_refreshes_saves_and_retries_once(rig):
     rig.chatgpt.answers.append(httpx.Response(401, json={"detail": "token expired"}))
     r = rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
-    assert r.status_code == 200
+    assert r.status_code == 200 and rig.codex.calls == 1
     assert [q.headers["authorization"] for q in rig.chatgpt.requests] == [
-        f"Bearer {ACCESS_TOKEN}", f"Bearer {ACCESS_TOKEN}", f"Bearer {NEW_ACCESS_TOKEN}"]
+        f"Bearer {ACCESS_TOKEN}", f"Bearer {NEW_ACCESS_TOKEN}"]
+    assert json.loads(rig.store.bundle)["tokens"]["access_token"] == NEW_ACCESS_TOKEN   # saved to OpenBao
+    assert rig.store.saves == 1
 
 
-def test_a_401_with_nothing_new_is_relayed_without_a_retry(rig):
-    rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
-    rig.clock.now += 60
+def test_a_401_after_the_refresh_is_relayed_not_retried_again(rig):
+    rig.chatgpt.answers += [httpx.Response(401, json={"detail": "no"}), httpx.Response(401, json={"detail": "still no"})]
+    r = rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
+    assert r.status_code == 401 and r.json() == {"detail": "still no"}
+    assert len(rig.chatgpt.requests) == 2 and rig.codex.calls == 1
+
+
+def test_a_failed_refresh_relays_the_401_and_is_not_retried_at_once(rig):
+    rig.codex.fail = RuntimeError("codex says no")
     rig.chatgpt.answers.append(httpx.Response(401, json={"detail": "token expired"}))
     r = rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
-    assert r.status_code == 401 and r.json() == {"detail": "token expired"}
-    assert len(rig.chatgpt.requests) == 2 and rig.store.loads == 2
-
-
-def test_rereads_after_a_401_are_rate_limited(rig):
-    rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
+    assert r.status_code == 401 and r.json() == {"detail": "token expired"} and rig.codex.calls == 1
+    rig.clock.now += 1
     rig.chatgpt.answers.append(httpx.Response(401, json={}))
-    rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)  # 1 s later: no re-read
-    assert rig.store.loads == 1
+    rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY)
+    assert rig.codex.calls == 1                                                     # too soon to try again
+    rig.clock.now += 60
+    rig.codex.fail = None
+    rig.chatgpt.answers.append(httpx.Response(401, json={}))
+    assert rig.client.post("/chatgpt/responses", headers=rig.auth(), json=CODEX_BODY).status_code == 200
+    assert rig.codex.calls == 2
+    status = rig.client.get("/v1/status", headers=rig.auth(scope="status:read")).json()
+    assert status["connections"]["chatgpt"]["credential"]["error"] is None
 
 
 # ---- model-provider's own routes ------------------------------------------------------------------------
@@ -248,10 +256,18 @@ def test_health_needs_no_token(rig):
 def test_connections_lists_only_the_grant(rig):
     r = rig.client.get("/v1/connections", headers=rig.auth("chatgpt/smoke-test"))
     assert r.json() == {"connections": [{"name": "chatgpt", "protocol": "openai-responses", "path": "/chatgpt",
-                                         "models": ["smoke-test"], "signed_in": False}]}
+                                         "models": ["smoke-test"], "signed_in": True}]}
     r = rig.client.get("/v1/connections", headers=rig.auth("chatgpt/", "claude/"))
     assert [(c["name"], c["models"], c["signed_in"]) for c in r.json()["connections"]] == [
-        ("chatgpt", ["*"], False), ("claude", ["*"], True)]
+        ("chatgpt", ["*"], True), ("claude", ["*"], True)]
+
+
+def test_status_is_ok_only_when_every_connection_is_signed_in(rig):
+    status = rig.client.get("/v1/status", headers=rig.auth(scope="status:read")).json()
+    assert status["ok"] is True
+    assert status["connections"]["chatgpt"]["credential"]["mode"] == "own"
+    rig.login.auth_file.unlink()
+    assert rig.client.get("/v1/status", headers=rig.auth(scope="status:read")).json()["ok"] is False
 
 
 def test_own_routes_need_their_scope_and_answer_problems(rig):
@@ -276,12 +292,13 @@ def test_no_credential_in_any_answer_or_log(rig, caplog):
 
 
 # ---- a caller that hangs up ---------------------------------------------------------------------------
-def test_a_caller_hanging_up_closes_the_upstream_stream():
+def test_a_caller_hanging_up_closes_the_upstream_stream(tmp_path):
     """Drives the ASGI app by hand: the caller disconnects after the first chunk; the upstream's
     stream must be closed (not left streaming a long answer nobody reads)."""
 
     async def scenario():
         issuer, closed, release = FakeIssuer(), asyncio.Event(), asyncio.Event()
+        home = tmp_path / "codex-home"
 
         async def endless():
             try:
@@ -297,7 +314,8 @@ def test_a_caller_hanging_up_closes_the_upstream_stream():
         conn = Connection("chatgpt", "openai-responses", "https://chatgpt.test/backend-api/codex", "chatgpt-login")
         http = httpx.AsyncClient(transport=httpx.MockTransport(issuer.handler))
         auth = ServiceAuth(TokenVerifier(issuer=ISSUER, audience="model-provider", jwks=JWKSCache(ISSUER, http=http)))
-        app = create_app({"chatgpt": conn}, {"chatgpt": ChatGPTLogin(FakeStore())},
+        write_login(home)
+        app = create_app({"chatgpt": conn}, {"chatgpt": ChatGPTLogin(home, FakeStore(), refresher=FakeCodex())},
                          {"chatgpt": httpx.AsyncClient(transport=httpx.MockTransport(upstream))}, auth)
 
         body = json.dumps(CODEX_BODY).encode()
