@@ -207,7 +207,7 @@ measured results moved into the decisions. **Status:** ✅ done · 🟡 in progr
 |---|---|---|---|---|
 | 0 | ✅ 2026-12-02 (`7905a8e`) | the design: this spec | building the wrong thing | the spec is agreed |
 | 1 | 🟡 | **model-provider with the `chatgpt` connection, beside agent-service:** CT 112, the service, the policy; the login only **followed** (read from agent-service's OpenBao copy, never refreshed here), so agent-service stays the login's one owner | does a relay keep Codex's protocol intact, fast enough, with grants that hold? | a real Responses stream through model-provider with agent-service's token, byte-identical to the direct one; added latency measured against MP11 (≤ 5 ms median); a model outside the grant and a missing token refused in OpenAI's shape; no token in its logs; deployed by the pipeline with its smoke test |
-| 2 | ⏳ | **the cut-over:** the gateway forwards to model-provider; agent-service's broker deleted; model-provider becomes the login's owner (refresh, save), the broker landing in `app/openai/` (everything specific to a provider lives in its folder, `app/openai/`, `app/claude/`; the rest knows none) | one owner of the login through the move; one more hop on every voice turn | a Hey Pi turn answered through model-provider; its next refresh saved by model-provider; agent-service holds no login (its OpenBao path deleted); the status page shows the login from model-provider |
+| 2 | 🟡 | **the cut-over:** the gateway forwards to model-provider; agent-service's broker deleted; model-provider becomes the login's owner (refresh, save), the broker landing in `app/openai/` (everything specific to a provider lives in its folder, `app/openai/`, `app/claude/`; the rest knows none) | one owner of the login through the move; one more hop on every voice turn | a Hey Pi turn answered through model-provider; its next refresh saved by model-provider; agent-service holds no login (its OpenBao path deleted); the status page shows the login from model-provider |
 | 3 | ⏳ | **the `claude` connection** on your plan (MP12) | does Anthropic take the token from a relay (Q5)? | Claude Code on your Mac, unmodified, through model-provider (`apiKeyHelper` with a test client's token) answers and edits a file on your plan; usage read from the Messages stream; a model outside the grant refused in Anthropic's shape |
 | 4 | ⏳ | **doppelwerk as a caller** (Q2) | an agent on another host, with a token that outlives its run | a review run end to end on doppelwerk, audited under `service:doppelwerk` |
 | Later | ⏳ | the ledger and per-caller quotas (Q3); admission by the plan's windows (MA6); a Claude Code engine in agent-runtime with the gateway's Messages meter; per-caller profiles in agent-service | | each its own spec change |
@@ -238,7 +238,25 @@ console autologin, `onboot` order 2, survives a reboot, `models.lan.liustev6.ca`
 [boot.md](boot.md); **the DHCP reservation is still to confirm**. 1.4 the client secret is a host-only file;
 `tofu apply` added the role `model-provider` (read-only on agent-service's login). 1.5 deployed by hand
 (certificate until 2027-03-02; smoke test 6/6); the login is followed (first read 01:56 UTC on 2026-12-03),
-no credential in its log; **joining the pipeline is next**, then 1.6 and 1.7.
+no credential in its log. **Priority (2026-12-02): agent-service through model-provider first** (CP2's
+2.1–2.3); 1.5's pipeline and 1.6 follow, and 1.7's measurement is CP2's 2.3, on real traffic.
+
+### CP2, the cut-over: routing first, then the login
+Two moves, each undone on its own. **Routing:** the gateway forwards to model-provider while
+agent-service's broker still owns the login and model-provider follows it, as in CP1; going back is one
+line of agent-service's config. **The login:** it moves only once turns run through model-provider.
+
+| # | Status | What | Done when |
+|---|---|---|---|
+| 2.1 | 🟡 | **The gateway through model-provider** (an agent-service PR): with `AGENT_MODEL_PROVIDER_URL` set, the model route forwards to `<url>/chatgpt` with agent-service's own token (`TokenClient.auth("model-provider")`: fetched, cached, renewed once on model-provider's 401), `X-Model-Caller` (the session's owner) and `X-Model-Session`, and never the login's headers. Empty: today's direct route with the broker's headers (the rollback). Its checks stay: pairing, the profile's model pin, the per-turn meter. An upstream 401 still has the broker refresh: it's the owner | its tests: both modes; the token sent and the login not; the caller headers; model-provider's 401 renews the token once |
+| 2.2 | ⏳ | **Switched on:** `AGENT_MODEL_PROVIDER_URL=https://models.lan.liustev6.ca` in agent-service's `config.env`, deployed | a Hey Pi turn answered; model-provider's audit line has `client: agent-service`, `caller: service:pi-server`, the session and the usage; agent-service's meter counts the same tokens |
+| 2.3 | ⏳ | **Measured** (CP1's 1.7, on real traffic): the same request direct and through model-provider, compared byte for byte apart from ids; the added latency over 20 calls | MP11: ≤ 5 ms median added; CP1's "done when" but the pipeline (1.5) and the firewall (1.6) |
+| 2.4 | ⏳ | **The login moves:** the broker in model-provider's `app/openai/`, its write policy (`kv/services/model-provider/chatgpt-login`), seeded from agent-service's copy, sign-in by device code on CT 112; then agent-service's broker deleted, its OpenBao path and policy retired, its `/v1/status` without `login`, the status page reading model-provider's | its next refresh saved by model-provider; agent-service holds no login |
+
+**Known limit until 2.4:** when ChatGPT refuses the access token, agent-service's broker refreshes and
+saves, but model-provider answers 401 until it re-reads the copy: at once on the next 401 if its last
+read is over 10 s old, else within 5 minutes. Rare: the broker refreshes every 6 hours, long before the
+token expires, and the follower picks that up within 5 minutes.
 
 ## Open questions
 | # | Question | Decides |
