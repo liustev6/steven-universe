@@ -38,7 +38,10 @@ RESPONSES = Protocol(
     name="openai-responses",
     pass_back=("content-type", "x-request-id", "x-codex-", "x-ratelimit-", "openai-", "retry-after"),
     request_id=("x-request-id",),
-    plan_headers=("x-codex-",),                         # the ChatGPT plan's 5-hour and weekly windows
+    # The ChatGPT plan's 5-hour and weekly windows, as its Codex endpoint sends them; not every x-codex-
+    # header: x-codex-turn-state is a conversation's encrypted state, no plan figure.
+    plan_headers=("x-codex-primary-", "x-codex-secondary-", "x-codex-plan-type", "x-codex-active-limit",
+                  "x-codex-credits-"),
     agent_session_header=None,
     usage=ResponsesUsage,
     _refusal=lambda kind, message: {"error": {"type": kind, "code": kind, "message": message}},
