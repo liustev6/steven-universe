@@ -82,3 +82,15 @@
   echoed that line at the start of some replies (the pattern every message showed it); the profile says
   it's for reference and never to include it in a response. **Web search on** (`pi`'s `tools: [web_search]`, Codex's own, run at OpenAI: the sandbox
   still reaches only the gateway): a weather question searched and answered in ~9 s on the Mac.
+- **Listening again after a barge-in takes seconds** (2026-12-03; **open**): the reply stops at once, but
+  the session listens again only seconds later. On the Pi the next turn's transcription opened 3.4 s
+  (v58, 2026-12-02) and 5.2 s (v71, 2026-12-03) after the barge-in (that includes the user starting to
+  talk, so it's an upper bound). Why: `_barge_in` awaits the turn's whole cleanup before `_wait`
+  (`listening` on Hey Pi), and the mic loop waits with it (`on_frame` awaits `woken`). In that cleanup
+  **aplay ignores SIGTERM and SIGINT** (aplay 1.2.8, the speakerphone): `Speaker.stop` waits its 2 s and
+  kills it, every time (3 of 3 on the Pi, with silence; SIGKILL: 12 ms). The rest is not yet measured:
+  the speech WebSocket's close (it waits for speech-service's close frame) and the UI's `awake`. The same
+  2 s is in every `Speaker.stop`: push-to-talk over a reply, a typed turn over a reply, a session's
+  cancel. Directions: stop aplay with SIGKILL (raw PCM on a pipe: nothing to flush), show `listening`
+  and let the mic loop go on before the cleanup finishes (the cleanup in the background, as `_end`
+  does), and time each step of the cleanup in the log.
