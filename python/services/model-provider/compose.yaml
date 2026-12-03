@@ -1,0 +1,39 @@
+# model-provider on its LXC (CT 112). Spec: docs/specs/model-provider.md (MP1).
+# Deployed by infra/deployment/deploy.sh model-provider, then the pipeline.
+#
+# Host layout (owner 10001, mode 700 directories, 600 files):
+#   /etc/model-provider/config.env, connections.yaml       from infra/services/model-provider/, by every deploy
+#   /etc/model-provider/credentials/client_secret          host-only (add-client.sh): its auth-service identity
+#   /etc/model-provider/tls/cert.pem, key.pem               models.lan.liustev6.ca
+name: model-provider
+
+services:
+  model-provider:
+    image: ghcr.io/liustev6/steven-universe/model-provider:${IMAGE_TAG:-local}   # IMAGE_TAG: set by deploy-target.sh (deployer spec D1a)
+    build:
+      context: ../..                    # python/, so libs/service-auth is included
+      dockerfile: services/model-provider/Dockerfile
+      args:
+        REVISION: ${REVISION:-unknown}
+    restart: unless-stopped
+    # The hash of its config files (connections.yaml), set by deploy-target.sh: a change recreates the
+    # service, which reads its connections at start.
+    labels:
+      dev.steven-universe.config-files: ${CONFIG_FILES_SHA:-none}
+    read_only: true
+    user: "10001:10001"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    ports: ["443:8443"]
+    # SIGTERM: open streams get 5 s (uvicorn's graceful shutdown); a model's long answer is cut, and its
+    # caller's agent retries the request.
+    stop_grace_period: 15s
+    env_file: /etc/model-provider/config.env
+    volumes:
+      - /etc/model-provider/connections.yaml:/etc/model-provider/connections.yaml:ro
+      - /etc/model-provider/tls:/etc/model-provider/tls:ro
+      - /etc/model-provider/credentials:/run/secrets:ro     # client_secret (later the Claude token)
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
