@@ -58,7 +58,22 @@ On CT 110, in tmux (a run survives a dropped SSH), from `/srv/src/steven-univers
   only the PRs it has. Rerun those with `-i '*rb-public-<pr_key>'` under a new job name.
 - **One round per job** (`-k 1`): collect keeps one findings file per PR.
 
-## First-run checks (stage 0 and 1)
+## Stages
+Each stage answers one question, costs about ten times the one before, and starts only when the one before
+passed. A new reviewer (Codex, a doppel) goes through stages 1 to 3 again, judged the same way.
+
+| Stage | Run | The question | Model spend |
+|---|---|---|---|
+| 0, readiness | `up`, `check`, `isolation` | Does the setup work on CT 110 (below, checks 1 and 2)? | none |
+| 1, one PR | `review <job> <model> -l 1`, `judge` | Does the model path work for the reviewer and the judge (checks 3 and 4)? | 1 PR |
+| 2, test set | `review <job> <model> --test-set`, `judge` | The baseline on 25 PRs, and a PR's cost in plan usage | 25 PRs |
+| 3, full | `review` without `-l` or `--test-set`, `judge`, overnight | The baseline on all 219 | 219 PRs |
+| 4, repeats | stage 3 twice more, each its own job | How much a score moves between runs (mean and spread of the three) | 2 × 219 PRs |
+
+Before stage 3, check model-provider's status page: the 5-hour and weekly windows after stage 2 say whether
+219 PRs fit, and when. Repeats are separate jobs, not `-k 3`: `collect` keeps one findings file per PR.
+
+## First-run checks (stages 0 and 1)
 Each is a guess until a run shows it, in this order:
 1. `check`: Harbor's network isolation works in an LXC (nftables is loaded on CT 110; `nft_fib_inet` wasn't
    listed, it may be built in), and a container on Docker's bridge reaches the relay.
