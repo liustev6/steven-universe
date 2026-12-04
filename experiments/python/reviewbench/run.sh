@@ -63,8 +63,10 @@ print('Harbor network isolation:', 'supported' if D._egress_control_kernel_suppo
     fi
     # The bench's own ANTHROPIC_* are the judge's (http://relay:8790, a name task containers can't resolve):
     # the reviewer gets the relay's bridge address instead, and only that host in its allowlist.
+    # The model is the bare ID: with a base URL set, Harbor passes -m to Claude Code as written, and
+    # "anthropic/claude-opus-5" is a 404 at Anthropic.
     bench env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY "$NO_VERIFIER" \
-      harbor run -d "$DATASET" -a claude-code -m "anthropic/$model" -e docker --disable-verification \
+      harbor run -d "$DATASET" -a claude-code -m "$model" -e docker --disable-verification \
         --allow-agent-host "$RELAY_BIND" \
         --ae "ANTHROPIC_BASE_URL=http://$RELAY_BIND:8790/claude" \
         --ae ANTHROPIC_AUTH_TOKEN=relay-adds-the-token \

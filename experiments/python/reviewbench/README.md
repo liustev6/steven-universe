@@ -85,11 +85,17 @@ Each is a guess until a run shows it, in this order:
    way: Harbor builds its egress sidecar with buildx (now in the bench image), and its preflight wants the
    dataset verifier's `RB_HARBOR_JUDGE_KEY` even with verification off (`run.sh` sets a placeholder; nothing
    reads it). The metric table's "Failed 1" is the unscored PR, expected with verification off.*
-3. The one-PR review: Harbor's `claude-code` agent installs Claude Code in the task container (its setup may need
+3. ✅ The one-PR review: Harbor's `claude-code` agent installs Claude Code in the task container (its setup may need
    the network before the allowlist applies), and reaches `claude/` through the relay by IP on port 8790.
-4. The one-PR judge: `--bare` with `--append-system-prompt` still sends Claude Code's own first system line.
+   *2026-12-04 (`cc-opus5-smoke2`, 6 min 12 s, no exception, 7 findings): 32 `/v1/messages`, all 200, audited
+   as `client: playground`, `caller: reviewbench`, one Claude Code session. One fix: `run.sh` passes the bare
+   model ID, since with a base URL Harbor hands `-m` to Claude Code as written and `anthropic/claude-opus-5`
+   is a 404 at Anthropic (`cc-opus5-smoke`).*
+4. ✅ The one-PR judge: `--bare` with `--append-system-prompt` still sends Claude Code's own first system line.
    If model-provider's audit shows a 429 `Error`, set `RB_CLAUDE_BARE=0` in compose.yaml's bench environment
    (it then loads user settings only) and say so in the results.
+   *2026-12-04: no 429; 22 `/v1/messages`, all 200, in two sessions (matcher, classifier), ~1.5 min; the
+   classifier read the checkout 22 times with its read-only tools.*
 
 ## What the numbers are and aren't
 - **Internal only.** The judge is Claude on your plan, through Claude Code's harness, not ReviewBench's API judge
@@ -101,8 +107,19 @@ Each is a guess until a run shows it, in this order:
   micro pools the counts.
 
 ## Results
-_None yet._ Each run: the job, the reviewer and judge models and effort, precision and recall (grounded and
-augmented, micro), PRs scored of PRs run, plan usage per PR from the audit, anything that failed.
+Each run: the job, the reviewer and judge models and effort, precision and recall (grounded and augmented,
+micro), PRs scored of PRs run, plan usage per PR from the audit, anything that failed. GP/GR: grounded precision
+and recall; AP/AR: augmented. Usage is tokens per PR from model-provider's audit (cache read / cache written /
+output; uncached input is under 100 in both).
+
+| Date | Stage | Job | Reviewer / judge | PRs scored | GP | GR | AP | AR | Review usage | Judge usage |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-04 | 1 | `cc-opus5-smoke2` | Claude Code `claude-opus-5`, default effort / Claude Code `claude-opus-5` | 1 of 1 | 80.0% | 53.8% | 85.7% | 60.0% | 1.83M / 88k / 24k | 376k / 43k / 7.5k |
+
+**Stage 1 (one PR, `konturio/disaster-ninja-fe#1230`):** 7 findings against 13 reference issues: 4 matched true
+positives, 1 matched a reference false positive, 2 new ones the judge found valid, none invalid. One PR says the
+path works, not how good the reviewer is. About 2.4M tokens per PR in all, nearly all of them cache reads: the
+test set is ~60M, all 219 ~520M. How much of the plan's windows that is, the status page says after stage 2.
 
 ## Conclusion
 _Not yet._
