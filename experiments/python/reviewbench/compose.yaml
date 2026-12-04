@@ -1,0 +1,56 @@
+# The benchmark on the playground (CT 110): `run.sh up` starts it. README.md says what each part is for.
+#
+#   relay  holds the playground's client secret, adds its model-provider token to every call (relay/relay.py).
+#          Published on Docker's bridge address only (RELAY_BIND), for the task containers; the bench
+#          reaches it as http://relay:8790.
+#   bench  Harbor, ReviewBench's judge (patched), Claude Code, the docker CLI; no credentials. It starts task
+#          containers on CT 110's own Docker through the socket, so the data folder is mounted at the same
+#          path inside as on the host: Harbor bind-mounts trial folders into task containers by host path.
+name: reviewbench
+
+services:
+  relay:
+    build:
+      context: ../../..
+      dockerfile: experiments/python/reviewbench/relay/Dockerfile
+    environment:
+      SERVICE_AUTH_ISSUER: https://auth.lan.liustev6.ca
+      SERVICE_AUTH_CLIENT_ID: playground
+      SERVICE_AUTH_CLIENT_SECRET_FILE: /run/secrets/client_secret
+      MODEL_PROVIDER_URL: https://models.lan.liustev6.ca
+      RELAY_CALLER: reviewbench
+    volumes:
+      - /etc/playground/credentials/client_secret:/run/secrets/client_secret:ro
+    ports:
+      - "${RELAY_BIND:-172.17.0.1}:8790:8790"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8790/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    restart: unless-stopped
+
+  bench:
+    build:
+      context: ../../..
+      dockerfile: experiments/python/reviewbench/bench/Dockerfile
+    depends_on:
+      relay:
+        condition: service_healthy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${DATA:-/srv/experiments/reviewbench}:${DATA:-/srv/experiments/reviewbench}
+      - ./:/exp:ro
+    working_dir: ${DATA:-/srv/experiments/reviewbench}
+    environment:
+      DATA: ${DATA:-/srv/experiments/reviewbench}
+      RELAY_HOST: ${RELAY_BIND:-172.17.0.1}
+      # Harbor's cache and temporary files under the shared path too (see above).
+      HOME: ${DATA:-/srv/experiments/reviewbench}/home
+      TMPDIR: ${DATA:-/srv/experiments/reviewbench}/tmp
+      # The judge's Claude Code: through the relay; its transcripts kept with the results.
+      ANTHROPIC_BASE_URL: http://relay:8790/claude
+      ANTHROPIC_API_KEY: relay-adds-the-token
+      CLAUDE_CONFIG_DIR: ${DATA:-/srv/experiments/reviewbench}/claude-judge
+      CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1"
+    restart: unless-stopped

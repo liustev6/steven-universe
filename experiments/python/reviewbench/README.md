@@ -1,0 +1,87 @@
+# ReviewBench on the playground
+
+How well does an AI code reviewer find real issues in pull requests? [ReviewBench](https://github.com/review-bench/ReviewBench)
+(MIT) measures it: 219 frozen PRs with human-validated findings (25 of them are its test set), a reviewer
+that writes findings, and a judge that matches them against the reference and classifies the rest.
+
+## The question
+**Baseline:** Claude Code as the reviewer, and Claude Code as the judge, both on your Claude plan through
+model-provider (`claude/`). What precision and recall does it get on the test set, then on all 219, and what
+does a PR cost in plan usage? Later reviewers (Codex on `chatgpt/`, doppels) are scored by the same judge.
+
+## Setup
+
+```
+CT 110
+├─ relay  (compose)  holds the playground's secret; adds its model-provider token to every call
+│    ▲ http://<docker bridge>:8790            ▲ http://relay:8790
+├─ task containers (Harbor, one per PR)       │
+│    Claude Code reviews; allowlist: the relay only
+└─ bench  (compose)  Harbor + ReviewBench's judge (patched) + Claude Code; starts the task containers
+                     through CT 110's Docker socket, then judges their findings
+relay ──playground token──▶ model-provider (claude/) ──your setup-token──▶ Anthropic
+```
+
+| Part | What | Why |
+|---|---|---|
+| `relay/` | Forwards `/claude/*` and `/chatgpt/*` to model-provider with the playground's token (`service_auth`, renewed every 10 minutes); drops the caller's `authorization`/`x-api-key`; `X-Model-Caller: reviewbench` | A review can outlast a 10-minute token, and the client secret stays host-only. model-provider.md Q2's "local relay" |
+| `judge/claude-code-judge.patch` | ReviewBench's judge, `--provider claude-code`: its matcher and classifier run as `claude -p` sessions (judge prompts appended to Claude Code's own; matcher no tools, classifier `Read, Grep, Glob`; `--bare`, so no hooks or CLAUDE.md from a PR's checkout). Prompts, parsing and scoring unchanged; with tests | `claude/` answers only Claude Code itself (model-provider.md MP12, Q5); ReviewBench's judge otherwise calls the API through the pi SDK with its own system prompt |
+| `bench/` | The image (pinned: ReviewBench `d15d84f`, Harbor through its runtime, Claude Code 2.1.309, uv 0.8.15); `tasks.py`: the test set as task patterns, and a job's findings collected for the judge | Nothing installed on CT 110 itself |
+| `run.sh` | Every step below | |
+
+**Pinned:** ReviewBench at `d15d84fa991dab914b3cf4e1c3e0c9b3ed909b53` (its Harbor runtime PR, 2026-10-16), the
+published dataset `review-bench/reviewbench-public@v1`. Its reviewer and judge are separate: Harbor runs the
+reviews with verification off (the dataset's own verifier wants an Anthropic API key), then the judge runs
+here on the collected findings.
+
+## Running it
+On CT 110, in tmux (a run survives a dropped SSH), from `/srv/src/steven-universe/experiments/python/reviewbench`:
+
+    ./run.sh up                                           # build and start; once, and after a change here
+    ./run.sh check                                        # no model call
+    ./run.sh isolation                                    # no model call
+    ./run.sh review cc-opus5-smoke claude-opus-5 -l 1     # one PR
+    ./run.sh judge  cc-opus5-smoke claude-opus-5
+    ./run.sh review cc-opus5-test claude-opus-5 --test-set
+    ./run.sh judge  cc-opus5-test claude-opus-5
+
+`N=4 ./run.sh …` runs more PRs at once (default 2). Extra Harbor flags go after the model
+(`--effort high`, `--agent-timeout-multiplier 2`); extra judge flags after the judge's model.
+
+**Read before a long run:**
+- **The plan's windows are shared** with Hey Pi and the agents (docs/playground.md). Each PR is one review
+  session and two judge sessions, and every Claude Code call starts with ~22k cached tokens (CP3 3.4). Watch
+  model-provider's status page (the 5-hour and weekly windows) after the test set, before the full 219.
+- **Every call is in model-provider's audit** as `client: playground`, `caller: reviewbench`, with Claude Code's
+  session id: the usage per PR comes from there.
+- **A PR whose review failed is missing, not zero.** `judge` prints what it couldn't collect; the judge scores
+  only the PRs it has. Rerun those with `-i '*rb-public-<pr_key>'` under a new job name.
+- **One round per job** (`-k 1`): collect keeps one findings file per PR.
+
+## First-run checks (stage 0 and 1)
+Each is a guess until a run shows it, in this order:
+1. `check`: Harbor's network isolation works in an LXC (nftables is loaded on CT 110; `nft_fib_inet` wasn't
+   listed, it may be built in), and a container on Docker's bridge reaches the relay.
+2. `isolation`: Harbor's trial folders mount correctly through the socket (the data folder is at the same path
+   inside the bench as on CT 110), and a task container can reach nothing outside its allowlist.
+3. The one-PR review: Harbor's `claude-code` agent installs Claude Code in the task container (its setup may need
+   the network before the allowlist applies), and reaches `claude/` through the relay by IP on port 8790.
+4. The one-PR judge: `--bare` with `--append-system-prompt` still sends Claude Code's own first system line.
+   If model-provider's audit shows a 429 `Error`, set `RB_CLAUDE_BARE=0` in compose.yaml's bench environment
+   (it then loads user settings only) and say so in the results.
+
+## What the numbers are and aren't
+- **Internal only.** The judge is Claude on your plan, through Claude Code's harness, not ReviewBench's API judge
+  (Opus 5, adaptive thinking, an 8,192-token budget): scores aren't comparable to the public leaderboard.
+- **Same-family bias:** Claude judging Claude. Fine for a baseline; when other reviewers are compared, keep this
+  judge fixed for all of them, and cross-check a sample with the public judge if the ranking matters.
+- **Read:** `scores/<job>/results.json` (also printed): `grounded` precision and recall (against the reference
+  findings) and `augmented` (unmatched findings the judge found valid also count). Macro averages per PR;
+  micro pools the counts.
+
+## Results
+_None yet._ Each run: the job, the reviewer and judge models and effort, precision and recall (grounded and
+augmented, micro), PRs scored of PRs run, plan usage per PR from the audit, anything that failed.
+
+## Conclusion
+_Not yet._

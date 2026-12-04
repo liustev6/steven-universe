@@ -1,0 +1,599 @@
+diff --git a/scripts/classifier/classify.ts b/scripts/classifier/classify.ts
+index ec9a561..b68ac72 100644
+--- a/scripts/classifier/classify.ts
++++ b/scripts/classifier/classify.ts
+@@ -31,6 +31,7 @@ import {
+   CLASSIFIER_SYSTEM_PROMPT,
+ } from "./prompts.js";
+ import { renderJudgeSystemPrompt } from "../eval/prompt-format.js";
++import { CLAUDE_CODE_PROVIDER, createClaudeCodeSession } from "../eval/claude-code-session.js";
+ 
+ // ---------------------------------------------------------------------------
+ // Configuration
+@@ -51,6 +52,8 @@ export interface ClassifierConfig {
+ 
+ /** The judge may look but not touch: file reading and searching only, no shell. */
+ const CLASSIFIER_TOOLS = ["read", "grep", "find", "ls"];
++/** The same for a Claude Code judge: reading and searching only, no shell, no edits. */
++const CLAUDE_CODE_CLASSIFIER_TOOLS = ["Read", "Grep", "Glob"];
+ 
+ // ---------------------------------------------------------------------------
+ // PR Session — one session per PR+SHA, classifies multiple findings
+@@ -91,52 +94,21 @@ export interface PRSessionResult {
+  * to build context and avoid redundant exploration.
+  */
+ export async function classifyPR(opts: PRSessionOptions): Promise<PRSessionResult> {
+-  const authStorage = AuthStorage.create();
+-  if (opts.config.apiKey) {
+-    authStorage.setRuntimeApiKey(opts.config.provider, opts.config.apiKey);
+-  }
+-  const modelRegistry = ModelRegistry.create(authStorage);
+-
+-  const model = resolveModel(modelRegistry, opts.config);
+-  if (!model) {
+-    const available = modelRegistry.getAvailable();
+-    const hint = available.length > 0
+-      ? `Available: ${available.slice(0, 5).map(m => `${m.provider}/${m.id}`).join(", ")}...`
+-      : "No models with configured auth found. Set your provider's API key environment variable.";
+-    throw new Error(`No suitable model found.\n${hint}`);
+-  }
+-
+   // Determine working directory — if a repo checkout is available, use it
+   const cwd = opts.config?.repoDir ?? process.cwd();
+-  const agentDir = getAgentDir();
+-
+-  const loader = new DefaultResourceLoader({
+-    cwd,
+-    agentDir,
+-    systemPrompt: renderJudgeSystemPrompt(CLASSIFIER_SYSTEM_PROMPT),
+-  });
+-  await loader.reload();
+-
+-  // Persist sessions to disk so we can review tool calls, prompt exchanges, etc.
+-  // Each PR gets its own session file, browsable via `pi --resume` or `pi --export`.
+-  const sessionDir = opts.config?.sessionDir ?? "classifier-output/sessions";
+-  const resolvedSessionDir = resolve(sessionDir);
+-  mkdirSync(resolvedSessionDir, { recursive: true });
+-
+-  const { session } = await createAgentSession({
+-    cwd,
+-    model,
+-    thinkingLevel: "medium",
+-    authStorage,
+-    modelRegistry,
+-    resourceLoader: loader,
+-    sessionManager: SessionManager.create(cwd, resolvedSessionDir),
+-    settingsManager: SettingsManager.inMemory({
+-      compaction: { enabled: true },
+-      retry: { enabled: true, maxRetries: 3 },
+-    }),
+-    tools: CLASSIFIER_TOOLS,
+-  });
++  const { session, modelCost } = opts.config.provider === CLAUDE_CODE_PROVIDER
++    ? {
++        session: createClaudeCodeSession({
++          cwd,
++          model: opts.config.modelId,
++          effort: "medium",
++          systemPrompt: renderJudgeSystemPrompt(CLASSIFIER_SYSTEM_PROMPT),
++          tools: CLAUDE_CODE_CLASSIFIER_TOOLS,
++        }) as any,
++        // Claude Code reports each turn's cost itself (usage.cost.total).
++        modelCost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
++      }
++    : await createPiClassifierSession(opts, cwd);
+   const abortSession = () => {
+     void session.abort();
+   };
+@@ -146,6 +118,8 @@ export async function classifyPR(opts: PRSessionOptions): Promise<PRSessionResul
+   // Log session file location for debugging
+   if (session.sessionFile) {
+     console.log(`  Session log: ${session.sessionFile}`);
++  } else if (session.sessionId) {
++    console.log(`  Claude Code session: ${session.sessionId}`);
+   }
+ 
+   // Track token usage across the session
+@@ -153,19 +127,6 @@ export async function classifyPR(opts: PRSessionOptions): Promise<PRSessionResul
+   const toolCalls: Record<string, number> = {};
+   const sessionStart = Date.now();
+ 
+-  // Resolve per-token rates: use the model's own rates, or look up the same
+-  // model name under a provider that has pricing (e.g. anthropic, bedrock)
+-  let modelCost = model.cost;
+-  if (modelCost.input === 0 && modelCost.output === 0) {
+-    const allModels = modelRegistry.getAll();
+-    const ref = allModels.find(
+-      (m) => m.id.includes(model.id) && m.cost.input > 0
+-    ) ?? allModels.find(
+-      (m) => m.name === model.name && m.cost.input > 0
+-    );
+-    if (ref) modelCost = ref.cost;
+-  }
+-
+   session.subscribe((event: any) => {
+     if (event.type === "tool_execution_start") {
+       const name = String(event.toolName ?? "unknown");
+@@ -262,6 +223,72 @@ export async function classifyPR(opts: PRSessionOptions): Promise<PRSessionResul
+   return { results, usage, tool_calls: toolCalls };
+ }
+ 
++/** The classifier's pi session (every provider but claude-code), and the model's per-token rates. */
++async function createPiClassifierSession(
++  opts: PRSessionOptions,
++  cwd: string,
++): Promise<{ session: any; modelCost: { input: number; output: number; cacheRead: number; cacheWrite: number } }> {
++  const authStorage = AuthStorage.create();
++  if (opts.config.apiKey) {
++    authStorage.setRuntimeApiKey(opts.config.provider, opts.config.apiKey);
++  }
++  const modelRegistry = ModelRegistry.create(authStorage);
++
++  const model = resolveModel(modelRegistry, opts.config);
++  if (!model) {
++    const available = modelRegistry.getAvailable();
++    const hint = available.length > 0
++      ? `Available: ${available.slice(0, 5).map(m => `${m.provider}/${m.id}`).join(", ")}...`
++      : "No models with configured auth found. Set your provider's API key environment variable.";
++    throw new Error(`No suitable model found.\n${hint}`);
++  }
++
++  const agentDir = getAgentDir();
++
++  const loader = new DefaultResourceLoader({
++    cwd,
++    agentDir,
++    systemPrompt: renderJudgeSystemPrompt(CLASSIFIER_SYSTEM_PROMPT),
++  });
++  await loader.reload();
++
++  // Persist sessions to disk so we can review tool calls, prompt exchanges, etc.
++  // Each PR gets its own session file, browsable via `pi --resume` or `pi --export`.
++  const sessionDir = opts.config?.sessionDir ?? "classifier-output/sessions";
++  const resolvedSessionDir = resolve(sessionDir);
++  mkdirSync(resolvedSessionDir, { recursive: true });
++
++  const { session } = await createAgentSession({
++    cwd,
++    model,
++    thinkingLevel: "medium",
++    authStorage,
++    modelRegistry,
++    resourceLoader: loader,
++    sessionManager: SessionManager.create(cwd, resolvedSessionDir),
++    settingsManager: SettingsManager.inMemory({
++      compaction: { enabled: true },
++      retry: { enabled: true, maxRetries: 3 },
++    }),
++    tools: CLASSIFIER_TOOLS,
++  });
++
++  // Resolve per-token rates: use the model's own rates, or look up the same
++  // model name under a provider that has pricing (e.g. anthropic, bedrock)
++  let modelCost = model.cost;
++  if (modelCost.input === 0 && modelCost.output === 0) {
++    const allModels = modelRegistry.getAll();
++    const ref = allModels.find(
++      (m) => m.id.includes(model.id) && m.cost.input > 0
++    ) ?? allModels.find(
++      (m) => m.name === model.name && m.cost.input > 0
++    );
++    if (ref) modelCost = ref.cost;
++  }
++
++  return { session, modelCost };
++}
++
+ // ---------------------------------------------------------------------------
+ // Session helpers
+ // ---------------------------------------------------------------------------
+diff --git a/scripts/eval/claude-code-session.ts b/scripts/eval/claude-code-session.ts
+new file mode 100644
+index 0000000..590bd36
+--- /dev/null
++++ b/scripts/eval/claude-code-session.ts
+@@ -0,0 +1,189 @@
++/**
++ * A judge session on the Claude Code CLI, for `--provider claude-code`.
++ *
++ * It has the shape the matcher and classifier use from a pi session (prompt, messages, subscribe,
++ * abort, dispose), so their prompts, parsing and scoring stay as they are. Each prompt is one
++ * `claude -p` turn; later prompts resume the same Claude Code session, so the conversation carries
++ * over as a pi session's does.
++ *
++ * Why the CLI and not an API client: a Claude subscription answers only Claude Code itself (its own
++ * system line comes first), so the judge's instructions are appended to Claude Code's system prompt
++ * rather than replacing it.
++ *
++ * Environment:
++ *   RB_CLAUDE_BIN    the claude binary (default "claude"; tests point it at a fake)
++ *   RB_CLAUDE_BARE   "0" to drop --bare (default on: no hooks, plugins or CLAUDE.md from the PR's checkout)
++ * Claude Code's own variables (ANTHROPIC_BASE_URL, ANTHROPIC_API_KEY, CLAUDE_CONFIG_DIR, ...) pass through.
++ */
++
++import { spawn, type ChildProcess } from "child_process";
++import { randomUUID } from "crypto";
++
++export const CLAUDE_CODE_PROVIDER = "claude-code";
++
++export type ClaudeCodeEffort = "low" | "medium" | "high" | "xhigh" | "max";
++
++export interface ClaudeCodeSessionOptions {
++  /** Where Claude Code runs; its tools see this directory. */
++  cwd: string;
++  /** Model ID, e.g. "claude-opus-5". */
++  model: string;
++  effort: ClaudeCodeEffort;
++  /** The judge's instructions, appended to Claude Code's own system prompt. */
++  systemPrompt: string;
++  /** Claude Code tool names the judge may use; [] for none. */
++  tools: string[];
++}
++
++type Listener = (event: any) => void;
++
++export interface ClaudeCodeSession {
++  readonly messages: any[];
++  readonly sessionFile: string | undefined;
++  readonly sessionId: string;
++  subscribe(listener: Listener): () => void;
++  prompt(text: string): Promise<void>;
++  abort(): Promise<void>;
++  dispose(): void;
++}
++
++/** The arguments for one turn. The prompt itself goes on stdin (a diff can exceed one argument's limit). */
++export function claudeCodeArgs(opts: ClaudeCodeSessionOptions, sessionId: string, resume: boolean): string[] {
++  const tools = opts.tools.join(",");
++  const args = [
++    "-p",
++    "--output-format", "stream-json",
++    "--verbose",
++    "--model", opts.model,
++    "--effort", opts.effort,
++    "--append-system-prompt", opts.systemPrompt,
++    "--tools", tools,
++    "--permission-mode", "dontAsk",
++    "--strict-mcp-config",
++  ];
++  if (tools) args.push("--allowedTools", tools);
++  if (process.env.RB_CLAUDE_BARE === "0") args.push("--setting-sources", "user");
++  else args.push("--bare");
++  args.push(resume ? "--resume" : "--session-id", sessionId);
++  return args;
++}
++
++export function createClaudeCodeSession(opts: ClaudeCodeSessionOptions): ClaudeCodeSession {
++  const sessionId = randomUUID();
++  const messages: any[] = [];
++  const listeners = new Set<Listener>();
++  let turns = 0;
++  let child: ChildProcess | undefined;
++  let aborted = false;
++
++  const emit = (event: any) => {
++    for (const listener of listeners) listener(event);
++  };
++
++  const prompt = (text: string): Promise<void> => {
++    if (aborted) return Promise.reject(new Error("claude-code session aborted"));
++    const args = claudeCodeArgs(opts, sessionId, turns > 0);
++    turns++;
++    messages.push({ role: "user", content: [{ type: "text", text }] });
++
++    return new Promise<void>((resolvePrompt, rejectPrompt) => {
++      const proc = spawn(process.env.RB_CLAUDE_BIN || "claude", args, {
++        cwd: opts.cwd,
++        env: process.env,
++        stdio: ["pipe", "pipe", "pipe"],
++      });
++      child = proc;
++      let pending = "";
++      let stderr = "";
++      let result: any = null;
++
++      const handle = (line: string) => {
++        if (!line.trim()) return;
++        let event: any;
++        try {
++          event = JSON.parse(line);
++        } catch {
++          return; // not an event line
++        }
++        if (event.type === "assistant" && Array.isArray(event.message?.content)) {
++          for (const block of event.message.content) {
++            if (block?.type === "tool_use") emit({ type: "tool_execution_start", toolName: block.name });
++          }
++        } else if (event.type === "result") {
++          result = event;
++        }
++      };
++
++      proc.stdout!.setEncoding("utf8");
++      proc.stdout!.on("data", (chunk: string) => {
++        pending += chunk;
++        let newline: number;
++        while ((newline = pending.indexOf("\n")) >= 0) {
++          handle(pending.slice(0, newline));
++          pending = pending.slice(newline + 1);
++        }
++      });
++      proc.stderr!.setEncoding("utf8");
++      proc.stderr!.on("data", (chunk: string) => {
++        stderr = (stderr + chunk).slice(-4000);
++      });
++      proc.on("error", (error) => {
++        child = undefined;
++        rejectPrompt(new Error(`claude-code: could not start ${process.env.RB_CLAUDE_BIN || "claude"}: ${error.message}`));
++      });
++      proc.on("close", (code, signal) => {
++        child = undefined;
++        handle(pending);
++        if (aborted) {
++          rejectPrompt(new Error("claude-code session aborted"));
++          return;
++        }
++        if (!result) {
++          const why = signal ? `signal ${signal}` : `exit ${code}`;
++          rejectPrompt(new Error(`claude-code: no result (${why}): ${stderr.trim().slice(-1000)}`));
++          return;
++        }
++        const usage = result.usage ?? {};
++        const message: any = {
++          role: "assistant",
++          content: [{ type: "text", text: typeof result.result === "string" ? result.result : "" }],
++          usage: {
++            input: usage.input_tokens ?? 0,
++            output: usage.output_tokens ?? 0,
++            cacheRead: usage.cache_read_input_tokens ?? 0,
++            cacheWrite: usage.cache_creation_input_tokens ?? 0,
++            cost: { total: typeof result.total_cost_usd === "number" ? result.total_cost_usd : 0 },
++          },
++        };
++        if (result.is_error) {
++          message.errorMessage = String(result.result ?? result.subtype ?? "error");
++        }
++        messages.push(message);
++        emit({ type: "turn_end", message });
++        resolvePrompt();
++      });
++
++      proc.stdin!.on("error", () => {}); // the close handler reports a process that died early
++      proc.stdin!.end(text);
++    });
++  };
++
++  return {
++    messages,
++    sessionFile: undefined,
++    sessionId,
++    subscribe(listener: Listener) {
++      listeners.add(listener);
++      return () => listeners.delete(listener);
++    },
++    prompt,
++    async abort() {
++      aborted = true;
++      child?.kill("SIGTERM");
++    },
++    dispose() {
++      listeners.clear();
++      child?.kill("SIGTERM");
++    },
++  };
++}
+diff --git a/scripts/eval/matcher.ts b/scripts/eval/matcher.ts
+index 5874fdd..28e2df6 100644
+--- a/scripts/eval/matcher.ts
++++ b/scripts/eval/matcher.ts
+@@ -27,6 +27,7 @@ import {
+   renderMatcherFinding,
+   renderJudgeSystemPrompt,
+ } from "./prompt-format.js";
++import { CLAUDE_CODE_PROVIDER, createClaudeCodeSession } from "./claude-code-session.js";
+ 
+ const CHUNK_SIZE = 10;
+ 
+@@ -272,36 +273,15 @@ export async function matchFindings(
+   });
+ 
+   // Create a single session for all matching
+-  const authStorage = AuthStorage.create();
+-  const modelRegistry = ModelRegistry.create(authStorage);
+-  const model = resolveModel(modelRegistry, config.provider, config.modelId);
+-
+-  if (!model) {
+-    throw new Error(`Requested matcher model is unavailable: ${config.provider}/${config.modelId}`);
+-  }
+-
+-  const agentDir = getAgentDir();
+-  const loader = new DefaultResourceLoader({
+-    cwd: process.cwd(),
+-    agentDir,
+-    systemPrompt: renderJudgeSystemPrompt(MATCHER_SYSTEM_PROMPT),
+-  });
+-  await loader.reload();
+-
+-  const { session } = await createAgentSession({
+-    cwd: process.cwd(),
+-    model,
+-    thinkingLevel: "low",
+-    authStorage,
+-    modelRegistry,
+-    resourceLoader: loader,
+-    sessionManager: SessionManager.inMemory(),
+-    settingsManager: SettingsManager.inMemory({
+-      compaction: { enabled: true },
+-      retry: { enabled: true, maxRetries: 2 },
+-    }),
+-    noTools: "all",
+-  });
++  const session: any = config.provider === CLAUDE_CODE_PROVIDER
++    ? createClaudeCodeSession({
++        cwd: process.cwd(),
++        model: config.modelId,
++        effort: "low",
++        systemPrompt: renderJudgeSystemPrompt(MATCHER_SYSTEM_PROMPT),
++        tools: [],
++      })
++    : await createPiMatcherSession(config);
+ 
+   const stats: MatcherStats = { llm_calls: 0, input_tokens: 0, output_tokens: 0 };
+   const abortSession = () => {
+@@ -378,3 +358,39 @@ export async function matchFindings(
+ 
+   return { correspondences: allCorrespondences, stats };
+ }
++
++/** The matcher's pi session (every provider but claude-code). */
++async function createPiMatcherSession(config: MatcherConfig): Promise<any> {
++  const authStorage = AuthStorage.create();
++  const modelRegistry = ModelRegistry.create(authStorage);
++  const model = resolveModel(modelRegistry, config.provider, config.modelId);
++
++  if (!model) {
++    throw new Error(`Requested matcher model is unavailable: ${config.provider}/${config.modelId}`);
++  }
++
++  const agentDir = getAgentDir();
++  const loader = new DefaultResourceLoader({
++    cwd: process.cwd(),
++    agentDir,
++    systemPrompt: renderJudgeSystemPrompt(MATCHER_SYSTEM_PROMPT),
++  });
++  await loader.reload();
++
++  const { session } = await createAgentSession({
++    cwd: process.cwd(),
++    model,
++    thinkingLevel: "low",
++    authStorage,
++    modelRegistry,
++    resourceLoader: loader,
++    sessionManager: SessionManager.inMemory(),
++    settingsManager: SettingsManager.inMemory({
++      compaction: { enabled: true },
++      retry: { enabled: true, maxRetries: 2 },
++    }),
++    noTools: "all",
++  });
++
++  return session;
++}
+diff --git a/tests/claude-code-session.test.ts b/tests/claude-code-session.test.ts
+new file mode 100644
+index 0000000..fc34f8c
+--- /dev/null
++++ b/tests/claude-code-session.test.ts
+@@ -0,0 +1,111 @@
++import assert from "node:assert/strict";
++import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import { join } from "node:path";
++import test from "node:test";
++
++import { claudeCodeArgs, createClaudeCodeSession } from "../scripts/eval/claude-code-session.js";
++
++// A stand-in for the claude binary: logs its argv and stdin, then answers in stream-json as FAKE_MODE says.
++const dir = mkdtempSync(join(tmpdir(), "rb-claude-"));
++const fake = join(dir, "claude");
++writeFileSync(fake, `#!/usr/bin/env node
++const fs = require("fs");
++let stdin = "";
++process.stdin.on("data", (c) => (stdin += c));
++process.stdin.on("end", () => {
++  fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify({ argv: process.argv.slice(2), stdin }) + "\\n");
++  const out = (e) => process.stdout.write(JSON.stringify(e) + "\\n");
++  const mode = process.env.FAKE_MODE;
++  if (mode === "crash") { process.stderr.write("boom"); process.exit(3); }
++  out({ type: "system", subtype: "init" });
++  out({ type: "assistant", message: { content: [{ type: "tool_use", name: "Grep" }, { type: "text", text: "thinking" }] } });
++  out({ type: "result", subtype: mode === "error" ? "error_during_execution" : "success",
++        is_error: mode === "error", result: mode === "error" ? "Error" : '{"answer": ' + JSON.stringify(stdin) + '}',
++        usage: { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 11, cache_creation_input_tokens: 5 },
++        total_cost_usd: 0.25 });
++});
++`);
++chmodSync(fake, 0o755);
++
++function useFake(mode: string): string {
++  const log = join(dir, `log-${mode}-${Math.random()}.jsonl`);
++  process.env.RB_CLAUDE_BIN = fake;
++  process.env.FAKE_LOG = log;
++  process.env.FAKE_MODE = mode;
++  return log;
++}
++
++const options = { cwd: dir, model: "claude-opus-5", effort: "medium" as const, systemPrompt: "Judge.", tools: ["Read", "Grep", "Glob"] };
++
++test("each prompt is one turn on stdin; later turns resume the same session", async () => {
++  const log = useFake("ok");
++  const session = createClaudeCodeSession(options);
++  const events: any[] = [];
++  session.subscribe((e) => events.push(e));
++
++  await session.prompt("first");
++  await session.prompt("x".repeat(200_000)); // longer than one argument may be on Linux
++
++  const calls = readFileSync(log, "utf8").trim().split("\n").map((l) => JSON.parse(l));
++  assert.equal(calls.length, 2);
++  assert.equal(calls[0].stdin, "first");
++  assert.equal(calls[1].stdin.length, 200_000);
++  assert.ok(!calls[0].argv.includes("first"), "the prompt never goes on the command line");
++  const id = calls[0].argv[calls[0].argv.indexOf("--session-id") + 1];
++  assert.equal(id, session.sessionId);
++  assert.equal(calls[1].argv[calls[1].argv.indexOf("--resume") + 1], id);
++  assert.ok(!calls[1].argv.includes("--session-id"));
++
++  const last = session.messages.at(-1);
++  assert.equal(last.role, "assistant");
++  assert.equal(JSON.parse(last.content[0].text).answer.length, 200_000);
++  assert.deepEqual(session.messages.at(-2), { role: "user", content: [{ type: "text", text: "x".repeat(200_000) }] });
++
++  assert.deepEqual(events.filter((e) => e.type === "tool_execution_start").map((e) => e.toolName), ["Grep", "Grep"]);
++  const turn = events.find((e) => e.type === "turn_end");
++  assert.deepEqual(turn.message.usage, { input: 7, output: 3, cacheRead: 11, cacheWrite: 5, cost: { total: 0.25 } });
++});
++
++test("an error result becomes the message's errorMessage, as a pi session reports one", async () => {
++  useFake("error");
++  const session = createClaudeCodeSession(options);
++  await session.prompt("hi");
++  assert.equal(session.messages.at(-1).errorMessage, "Error");
++});
++
++test("a process that ends without a result rejects with its stderr", async () => {
++  useFake("crash");
++  const session = createClaudeCodeSession(options);
++  await assert.rejects(session.prompt("hi"), /no result \(exit 3\): boom/);
++});
++
++test("an aborted session refuses further prompts", async () => {
++  useFake("ok");
++  const session = createClaudeCodeSession(options);
++  await session.abort();
++  await assert.rejects(session.prompt("hi"), /aborted/);
++});
++
++test("arguments: read-only tools, judge prompt appended, bare unless turned off", () => {
++  delete process.env.RB_CLAUDE_BARE;
++  const args = claudeCodeArgs(options, "id-1", false);
++  const value = (flag: string) => args[args.indexOf(flag) + 1];
++  assert.equal(value("--tools"), "Read,Grep,Glob");
++  assert.equal(value("--allowedTools"), "Read,Grep,Glob");
++  assert.equal(value("--append-system-prompt"), "Judge.");
++  assert.ok(!args.includes("--system-prompt"), "Claude Code's own system prompt stays first");
++  assert.equal(value("--permission-mode"), "dontAsk");
++  assert.equal(value("--effort"), "medium");
++  assert.ok(args.includes("--bare") && args.includes("--strict-mcp-config"));
++
++  const none = claudeCodeArgs({ ...options, tools: [] }, "id-1", true);
++  assert.equal(none[none.indexOf("--tools") + 1], "");
++  assert.ok(!none.includes("--allowedTools"));
++
++  process.env.RB_CLAUDE_BARE = "0";
++  const notBare = claudeCodeArgs(options, "id-1", false);
++  assert.ok(!notBare.includes("--bare"));
++  assert.equal(notBare[notBare.indexOf("--setting-sources") + 1], "user");
++  delete process.env.RB_CLAUDE_BARE;
++});
