@@ -53,7 +53,7 @@ for _ in $(seq 1 90); do curl -fs -o /dev/null https://speech.lan.liustev6.ca/he
 TOKEN=$(.venv/bin/python -c "
 import asyncio, pathlib
 from service_auth import TokenClient
-t = TokenClient('https://auth.lan.liustev6.ca', 'speech-test-client', (pathlib.Path.home() / '.config/speech-test-client/secret').read_text().strip())
+t = TokenClient('https://auth.lan.liustev6.ca', 'steven-mac', (pathlib.Path.home() / '.config/steven-mac/secret').read_text().strip())
 print(asyncio.run(t.token('speech-service')))")
 .venv/bin/python scripts/e2e.py https://speech.lan.liustev6.ca --token "$TOKEN" 2>&1 | tail -12 | tee "$OUT/e2e.txt"
 .venv/bin/python - "$OUT" <<'PY' 2>&1 | tee "$OUT/streamed.txt"

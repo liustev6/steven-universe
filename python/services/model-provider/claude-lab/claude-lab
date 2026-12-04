@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# claude-lab: Claude Code on your Claude plan through model-provider (model-provider.md CP3 3.4).
+#
+#   claude-lab                  # interactive, like `claude`
+#   claude-lab -p "say OK"      # any `claude` arguments pass through
+#
+# Your normal `claude` is untouched: this passes its own settings with --settings, layered over yours
+# for this run only, and never writes ~/.claude/settings.json. Requests go to model-provider's `claude`
+# connection (ANTHROPIC_BASE_URL) with a token for your Mac's client `steven-mac`, fetched by the
+# apiKeyHelper next to this script; model-provider swaps it for your plan's token. Credentials Claude
+# Code would prefer over the helper are removed from its environment, so a stray one can't bypass
+# model-provider.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+URL="${MODEL_PROVIDER_URL:-https://models.lan.liustev6.ca}/claude"
+SETTINGS=$(python3 -c 'import json, sys; print(json.dumps({"apiKeyHelper": sys.argv[1], "env": {
+    "ANTHROPIC_BASE_URL": sys.argv[2], "CLAUDE_CODE_API_KEY_HELPER_TTL_MS": "300000"}}))' \
+  "$HERE/model-provider-token" "$URL")
+
+exec env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN -u ANTHROPIC_BASE_URL \
+  claude --settings "$SETTINGS" "$@"

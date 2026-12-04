@@ -125,15 +125,21 @@ clients:
           # every session's own folder; the exchange narrows each session to private/session-files/<its id>/
           - {type: file_access, actions: [read, list, write, delete], locations: ["private/session-files/"]}
 
-  # speech-service's test client on your Mac (python/services/speech-service/test-client): talk to
-  # the live service and hear it, and read its status; and its voice loop (speech → agent → speech),
-  # which talks to the agent (profile pi) as its own sessions. Secret in ~/.config/speech-test-client/secret.
-  speech-test-client:
+  # Your Mac: one client for its tools (was speech-test-client until model-provider.md CP3 3.4).
+  # speech-service's test client (python/services/speech-service/test-client): talk to the live service
+  # and hear it, read its status, and its voice loop (speech → agent → speech) as its own agent sessions;
+  # and Claude Code on your Claude plan through model-provider (`claude-lab`, its apiKeyHelper
+  # scripts/model-provider-token). Secret in ~/.config/steven-mac/secret (600).
+  steven-mac:
     grants:
       speech-service:
         scopes: [speech:create, speech:transcribe, status:read]
       agent-service:
         scopes: [chat:read, chat:write]
+      model-provider:                    # Claude Code (model-provider.md CP3 3.4): every model of your Claude plan
+        scopes: [models:call]
+        authorization_details:
+          - {type: model_access, actions: [call], locations: ["claude/"]}
 
   # can_relay_clients: may pass an outside machine client's own identity downstream (grant 3).
   # Relayed to agent-service, a caller gets ITS OWN agent-service grants, never these.

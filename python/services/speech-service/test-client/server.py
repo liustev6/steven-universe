@@ -1,11 +1,11 @@
 """speech-service's test client: a page to talk to the live service (speech to text) and hear it
-(text to speech), as the `speech-test-client` auth client.
+(text to speech), as your Mac's auth client `steven-mac`.
 
     cd python/services/speech-service
     .venv/bin/python test-client/server.py            # then open http://localhost:8765
 
-The page talks only to this server (localhost). This server gets a token as speech-test-client
-(auth-service, client credentials; its secret in ~/.config/speech-test-client/secret, mode 600) and:
+The page talks only to this server (localhost). This server gets a token as steven-mac
+(auth-service, client credentials; its secret in ~/.config/steven-mac/secret, mode 600) and:
   - forwards each WebSocket session to the service with `Authorization: Bearer …` (browsers can't set
     that header on a WebSocket), passing messages both ways unchanged, and the service's close code;
     a handshake the service refuses (503 busy, 401…) reaches the page as an `error` message
@@ -36,8 +36,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--service", default="https://speech.lan.liustev6.ca")
 ap.add_argument("--agent", default="https://agent.lan.liustev6.ca")
 ap.add_argument("--issuer", default="https://auth.lan.liustev6.ca")
-ap.add_argument("--client", default="speech-test-client")
-ap.add_argument("--secret", default=str(Path.home() / ".config/speech-test-client/secret"))
+ap.add_argument("--client", default="steven-mac")
+ap.add_argument("--secret", default=str(Path.home() / ".config/steven-mac/secret"))
 ap.add_argument("--port", type=int, default=8765)
 args = ap.parse_args()
 
@@ -150,7 +150,7 @@ class Spoken:
 
 
 class Agent:
-    """One conversation with agent-service (profile pi), as speech-test-client: its live session."""
+    """One conversation with agent-service (profile pi), as steven-mac: its live session."""
 
     def __init__(self, http: httpx.AsyncClient, profile: str, conversation_id: str | None):
         self.http, self.profile = http, profile
