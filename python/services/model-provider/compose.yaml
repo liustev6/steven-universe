@@ -34,7 +34,7 @@ services:
     volumes:
       - /etc/model-provider/connections.yaml:/etc/model-provider/connections.yaml:ro
       - /etc/model-provider/tls:/etc/model-provider/tls:ro
-      - /etc/model-provider/credentials:/run/secrets:ro     # client_secret (later the Claude token)
+      - /etc/model-provider/credentials:/run/secrets:ro     # client_secret, claude_oauth_token
       - /var/lib/model-provider/codex-home:/var/lib/model-provider/codex-home   # auth.json, rewritten by Codex
     logging:
       driver: json-file

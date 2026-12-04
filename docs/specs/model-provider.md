@@ -317,6 +317,24 @@ read is over 10 s old, else within 5 minutes. Rare: the broker refreshes every 6
 token expires, and the follower picks that up within 5 minutes. Since 2.4 model-provider refreshes on the
 401 itself and retries once.
 
+### CP3, the `claude` connection
+Your Claude plan through model-provider, for the unmodified Claude Code binary (MP12), first from your
+Mac. Built in CP1 already: the Messages protocol (refusals in Anthropic's shape, the usage reader, the
+plan's `anthropic-ratelimit-unified-*` figures, `x-claude-code-session-id` in the audit) and the
+`token-file` credential. Left: the token, what the subscription path needs (Q5), the connection, a caller.
+
+**Your normal `claude` is untouched:** routing Claude Code through model-provider is a separate command,
+`claude-lab` (its own `--settings`: `ANTHROPIC_BASE_URL`, `apiKeyHelper`), never `~/.claude/settings.json`,
+which every Claude Code on this Mac reads.
+
+| # | Status | What | Done when |
+|---|---|---|---|
+| 3.1 | ⏳ | **The token in OpenBao** (yours): `claude setup-token` on the Mac, its output read hidden and piped into `kv/services/model-provider/claude_oauth_token` (never shown, never in a file); `deploy.yaml` declares it, delivered to `/etc/model-provider/credentials/claude_oauth_token` (owner 10001, 600); `tofu apply` lets the deployer read it (the generated policies) | `tofu plan` shows only `deployer` and `service-model-provider` changed; the secret's metadata exists |
+| 3.2 | ⏳ | **Q5, one real request** (as C1 was for ChatGPT): from inside model-provider's container on CT 112, the token read from its file, a minimal `POST /v1/messages` as Claude Code sends it with an API key (no subscription headers); then with each header the subscription path may need (expected: `anthropic-beta: oauth-2025-04-20`), until one answers | 200 with usage; what it needed recorded here (Q5 answered) |
+| 3.3 | ⏳ | **The connection:** `claude` in `connections.yaml` (`https://api.anthropic.com`, `token-file`); what 3.2 found, added by model-provider on the way out (e.g. a connection's `add_beta`, merged into `anthropic-beta`); `HEAD /api/hello` and `GET /v1/models` relayed; the smoke test also checks a refused model on `claude/` (smoke-test's grant `claude/smoke-test`); tests | its tests pass; deployed by the pipeline, the smoke test passes; the status page shows `claude` signed in |
+| 3.4 | ⏳ | **The caller, your Mac:** an auth-service client `steven-mac` with `models:call` on `claude/` (auth-service deployed by hand); its secret in `~/.config/model-provider/client_secret` (600, piped from auth-service, never shown); `scripts/model-provider-token`, the `apiKeyHelper` (client credentials, RFC 6749: prints a 10-minute token; Claude Code re-runs it every 5 minutes); `claude-lab` | `claude-lab -p "say OK"` answers |
+| 3.5 | ⏳ | **The demo** (yours): `claude-lab` answers and edits a file on your plan | model-provider's audit: `client: steven-mac`, the model, the usage, Claude Code's session id; a model outside the grant refused in Anthropic's shape; no token in its log |
+
 ## Open questions
 | # | Question | Decides |
 |---|---|---|

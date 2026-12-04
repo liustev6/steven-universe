@@ -24,9 +24,14 @@ certificate:
   hook: python/services/model-provider/scripts/cert-hook.sh   # -> /usr/local/sbin/model-provider-cert-hook
 
 # Managed secrets: values in OpenBao at kv/<from>, written to <to> (mode 600) on every deploy.
-# None of its own. The ChatGPT login isn't one: model-provider owns it, saves it to OpenBao after each
-# refresh and restores it from there itself (MP9; /var/lib/model-provider/codex-home on the host).
+# Its own: the Claude plan's token (a static secret, MP9), read by the service at each request
+# (/run/secrets/claude_oauth_token in the container). The ChatGPT login isn't one: model-provider
+# owns it, saves it to OpenBao after each refresh and restores it from there itself (MP9;
+# /var/lib/model-provider/codex-home on the host).
 secrets:
+  - from: services/model-provider/claude_oauth_token   # your Claude plan's token, `claude setup-token` (MP12, CP3 3.1)
+    to: /etc/model-provider/credentials/claude_oauth_token
+    owner: "10001:10001"
   - from: shared/smoke_test_client_secret
     to: /root/.secrets/smoke-test-client
     owner: "0:0"
