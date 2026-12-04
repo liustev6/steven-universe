@@ -136,7 +136,19 @@ output; uncached input is under 100 in both).
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-04 | 1 | `cc-opus5-smoke2` | Claude Code `claude-opus-5`, default effort / Claude Code `claude-opus-5` | 1 of 1 | 80.0% | 53.8% | 85.7% | 60.0% | 1.83M / 88k / 24k | 376k / 43k / 7.5k |
 | 2026-12-04 | 2 | `cc-opus5-test` | Claude Code `claude-opus-5`, default effort / Claude Code `claude-opus-5` | 25 of 25 | 88.9% | 35.5% | 91.7% | 46.6% | 1.62M / 78k / 24k | 450k / 46k / 4.1k |
+| 2026-12-04 | 2 | `codex-gpt62sol-test` | Codex `gpt-6.2-sol`, high effort / Claude Code `claude-opus-5` | 25 of 25 | 86.1% | 33.2% | 90.6% | 47.3% | 0.80M in / 6.4k out (OpenAI's counts, cached input included) | not separated |
 | 2026-12-04 | 1 | `codex-gpt62sol-smoke` | Codex `gpt-6.2-sol`, default effort / Claude Code `claude-opus-5` | 1 of 1 | 75.0% | 46.2% | 80.0% | 50.0% | 285k / 34k uncached / 1.6k (OpenAI's counts: cached input / other input / output) | not separated |
+
+**Codex, the test set (N=4, 17:41 to 18:12 UTC):** reviews 20.6 min, judging 9.8 min, 25 of 25 with no
+failure. 213 findings: 99 matched true positives, 16 matched reference false positives, 94 valid new, 4 invalid.
+Against Claude Code on the same 25 PRs and judge: a little lower grounded precision and recall (86.1% and 33.2%
+to 88.9% and 35.5%), the same augmented recall (47.3% to 46.6%), in half the time (2.4 min agent time per PR,
+median, to 5.3) and under half the input tokens. Per minute of agent time Codex gave 3.27 valid findings to
+Claude Code's 1.28, and found 1.98 reference issues to 0.91. Pooled recall by severity, Claude Code and Codex:
+high 47% and 50%, medium 52% and 54%, low 21% and 15%. Each wins on some PRs: neither is ahead on all.
+The results page (a private Claude artifact, `ReviewBench Test Set Results`) charts both runs from
+`report/{summary,severity,per_pr}.json`, made by `logs/extract.py` on CT 110. The 405s on `/responses` from
+Codex's WebSocket attempts were 175 of 571 chatgpt/ calls.
 
 **Codex, stage 1 (the same PR as Claude's, `konturio/disaster-ninja-fe#1230`):** the path works: 1 min 21 s, no
 exception, 5 findings (3 matched true positives, 1 matched a reference false positive, 1 valid new). The audit:
