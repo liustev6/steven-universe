@@ -97,7 +97,7 @@ async def main() -> int:
         if conns:
             login = conns["chatgpt"]["credential"]
             if login.get("signed_in"):
-                check("the ChatGPT login is signed in", True, f"last refresh {login.get('last_refresh')}")
+                check("the ChatGPT login is signed in", True, f"refreshed {login.get('refreshed_hours_ago')} h ago")
             else:
                 print(f"WARN  the ChatGPT login isn't signed in yet, not a failure of this deploy  ({login.get('error')})")
             check("the Claude token is present", conns.get("claude", {}).get("credential", {}).get("signed_in") is True)
