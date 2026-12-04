@@ -45,6 +45,21 @@ On CT 110, in tmux (a run survives a dropped SSH), from `/srv/src/steven-univers
     ./run.sh review cc-opus5-test claude-opus-5 --test-set
     ./run.sh judge  cc-opus5-test claude-opus-5
 
+**Where results live:** on CT 110's disk under `/srv/experiments/reviewbench` (bind-mounted into the bench at the
+same path), so a container that dies loses nothing:
+
+| Path | What |
+|---|---|
+| `jobs/<job>/` | Harbor's trials: each PR's findings (`artifacts/work/out/findings.json`), Claude Code's log, `result.json` |
+| `findings/<job>/` | the findings collected for the judge, one `<pr_key>.json` per PR |
+| `scores/<job>/` | `results.json` (the numbers), `results.details.json` (per finding), the judge's checkpoint |
+| `claude-judge/` | the judge's Claude Code transcripts |
+| `logs/<job>.log`, `.run.sh`, `.done` | a run's whole output, the exact script that ran it, when it finished |
+| `audit/<job>.audit.log` | model-provider's audit lines for the run (`caller: reviewbench`), copied from CT 112 |
+
+Run a long job in tmux like `logs/cc-opus5-test.run.sh` (review, then judge, teed to `logs/`). If the bench
+dies mid-run, finished PRs stay in `jobs/`; rerun the missing ones under a new job name with `-i`.
+
 `N=4 ./run.sh …` runs more PRs at once (default 2). Extra Harbor flags go after the model
 (`--effort high`, `--agent-timeout-multiplier 2`); extra judge flags after the judge's model.
 
@@ -115,6 +130,15 @@ output; uncached input is under 100 in both).
 | Date | Stage | Job | Reviewer / judge | PRs scored | GP | GR | AP | AR | Review usage | Judge usage |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-04 | 1 | `cc-opus5-smoke2` | Claude Code `claude-opus-5`, default effort / Claude Code `claude-opus-5` | 1 of 1 | 80.0% | 53.8% | 85.7% | 60.0% | 1.83M / 88k / 24k | 376k / 43k / 7.5k |
+| 2026-12-04 | 2 | `cc-opus5-test` | Claude Code `claude-opus-5`, default effort / Claude Code `claude-opus-5` | 25 of 25 | 88.9% | 35.5% | 91.7% | 46.6% | 1.62M / 78k / 24k | 450k / 46k / 4.1k |
+
+**Stage 2 (the test set, N=4, 16:12 to 17:01 UTC):** reviews 41 min, judging 8 min, no trial exception and no
+judge error. 193 findings against 352 reference issues: 104 matched true positives, 13 matched reference false
+positives, 73 new ones the judge found valid, 3 invalid. So the reviewer is precise (~89% of what it says is a
+real issue) and finds about a third of the reference issues (about half, counting its valid new ones). Recall
+falls with severity: high 55.6%, medium 49.7%, low 25.7% (grounded, macro). Per PR, grounded recall runs from
+12% to 86%, median 36%. The audit: 898 calls, all 200, all `claude-opus-5`; 56M tokens, 2.2M per PR, so all 219
+would be ~490M.
 
 **Stage 1 (one PR, `konturio/disaster-ninja-fe#1230`):** 7 findings against 13 reference issues: 4 matched true
 positives, 1 matched a reference false positive, 2 new ones the judge found valid, none invalid. One PR says the
