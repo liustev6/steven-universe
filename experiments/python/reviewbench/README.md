@@ -60,6 +60,11 @@ same path), so a container that dies loses nothing:
 Run a long job in tmux like `logs/cc-opus5-test.run.sh` (review, then judge, teed to `logs/`). If the bench
 dies mid-run, finished PRs stay in `jobs/`; rerun the missing ones under a new job name with `-i`.
 
+**Codex as the reviewer:** `AGENT=codex ./run.sh review <job> <model> …` runs Harbor's `codex` agent through
+`chatgpt/` (your ChatGPT plan) instead of Claude Code through `claude/`; the judge stays the same. Models are
+your plan's (`gpt-6.2-sol`, `gpt-6.1-sol`, …: `GET /chatgpt/models` through the relay lists them). Hey Pi and the
+agents use `chatgpt/` too, so a Codex batch shares their windows.
+
 `N=4 ./run.sh …` runs more PRs at once (default 2). Extra Harbor flags go after the model
 (`--effort high`, `--agent-timeout-multiplier 2`); extra judge flags after the judge's model.
 
@@ -131,6 +136,14 @@ output; uncached input is under 100 in both).
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-12-04 | 1 | `cc-opus5-smoke2` | Claude Code `claude-opus-5`, default effort / Claude Code `claude-opus-5` | 1 of 1 | 80.0% | 53.8% | 85.7% | 60.0% | 1.83M / 88k / 24k | 376k / 43k / 7.5k |
 | 2026-12-04 | 2 | `cc-opus5-test` | Claude Code `claude-opus-5`, default effort / Claude Code `claude-opus-5` | 25 of 25 | 88.9% | 35.5% | 91.7% | 46.6% | 1.62M / 78k / 24k | 450k / 46k / 4.1k |
+| 2026-12-04 | 1 | `codex-gpt62sol-smoke` | Codex `gpt-6.2-sol`, default effort / Claude Code `claude-opus-5` | 1 of 1 | 75.0% | 46.2% | 80.0% | 50.0% | 285k / 34k uncached / 1.6k (OpenAI's counts: cached input / other input / output) | not separated |
+
+**Codex, stage 1 (the same PR as Claude's, `konturio/disaster-ninja-fe#1230`):** the path works: 1 min 21 s, no
+exception, 5 findings (3 matched true positives, 1 matched a reference false positive, 1 valid new). The audit:
+12 `/responses` with `gpt-6.2-sol`, all 200, `client: playground`, `caller: reviewbench`, one session; also 7
+`/responses` 405s with no model, Codex trying a connection the relay doesn't upgrade (likely its WebSocket
+transport) before falling back to HTTP, harmless. Only 115 reasoning tokens: at its default effort Codex barely
+thought; the public Codex entry runs `high`, so the test set should too (`--effort high`).
 
 **Stage 2 (the test set, N=4, 16:12 to 17:01 UTC):** reviews 41 min, judging 8 min, no trial exception and no
 judge error. 193 findings against 352 reference issues: 104 matched true positives, 13 matched reference false

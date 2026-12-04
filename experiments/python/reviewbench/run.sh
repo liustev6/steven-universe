@@ -8,7 +8,8 @@
 #   run.sh isolation             ReviewBench's no-model agent on one PR: proves a task container holds no
 #                                judge secret and can't reach a host outside its allowlist. No model is called
 #   run.sh review <job> <model> [--test-set] [harbor args...]
-#                                Claude Code reviews (Harbor's claude-code agent), verification off
+#                                Claude Code reviews (Harbor's claude-code agent) through claude/, or with
+#                                AGENT=codex, Codex (Harbor's codex agent) through chatgpt/; verification off
 #   run.sh judge <job> <model> [judge args...]
 #                                the job's findings collected, then judged by Claude Code
 #   run.sh shell | logs | down
@@ -61,16 +62,25 @@ print('Harbor network isolation:', 'supported' if D._egress_control_kernel_suppo
       while read -r pattern; do filters+=(-i "$pattern"); done \
         < <(bench python3 /exp/bench/tasks.py test-set /opt/reviewbench)
     fi
-    # The bench's own ANTHROPIC_* are the judge's (http://relay:8790, a name task containers can't resolve):
-    # the reviewer gets the relay's bridge address instead, and only that host in its allowlist.
-    # The model is the bare ID: with a base URL set, Harbor passes -m to Claude Code as written, and
-    # "anthropic/claude-opus-5" is a 404 at Anthropic.
-    bench env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY "$NO_VERIFIER" \
-      harbor run -d "$DATASET" -a claude-code -m "$model" -e docker --disable-verification \
-        --allow-agent-host "$RELAY_BIND" \
-        --ae "ANTHROPIC_BASE_URL=http://$RELAY_BIND:8790/claude" \
-        --ae ANTHROPIC_AUTH_TOKEN=relay-adds-the-token \
-        --ae CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+    # The reviewer reaches its connection at the relay's bridge address, the only host in its allowlist, with a
+    # placeholder credential the relay replaces. The model is the bare ID: with a base URL set, Harbor passes
+    # -m to Claude Code as written, and "anthropic/claude-opus-5" is a 404 at Anthropic.
+    agent=${AGENT:-claude-code}
+    case "$agent" in
+      claude-code)
+        agent_env=(--ae "ANTHROPIC_BASE_URL=http://$RELAY_BIND:8790/claude"
+                   --ae ANTHROPIC_AUTH_TOKEN=relay-adds-the-token
+                   --ae CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1) ;;
+      codex)
+        # Harbor writes the base URL into Codex's config.toml and runs it with an API key (here a placeholder).
+        agent_env=(--ae "OPENAI_BASE_URL=http://$RELAY_BIND:8790/chatgpt"
+                   --ae OPENAI_API_KEY=relay-adds-the-token) ;;
+      *) echo "AGENT is claude-code (default) or codex" >&2; exit 64 ;;
+    esac
+    # The bench's own ANTHROPIC_* are the judge's (http://relay:8790, a name task containers can't resolve).
+    bench env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY -u OPENAI_BASE_URL -u OPENAI_API_KEY "$NO_VERIFIER" \
+      harbor run -d "$DATASET" -a "$agent" -m "$model" -e docker --disable-verification \
+        --allow-agent-host "$RELAY_BIND" "${agent_env[@]}" \
         -n "$N" -k 1 --jobs-dir "$DATA/jobs" --job-name "$job" --yes "${filters[@]}" "$@"
     ;;
   judge)
