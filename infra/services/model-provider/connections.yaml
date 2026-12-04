@@ -9,9 +9,12 @@ connections:
     protocol: openai-responses
     upstream: https://chatgpt.com/backend-api/codex
     credential: chatgpt-login
-  # CP3: your Claude plan, for Claude Code (MP12):
-  # claude:
-  #   protocol: anthropic-messages
-  #   upstream: https://api.anthropic.com
-  #   credential: token-file
-  #   token_file: /run/secrets/claude_oauth_token
+  # Your Claude plan, for Claude Code (Anthropic's Messages API; MP12, CP3). Its `claude setup-token`, a
+  # deploy secret (one year, no refresh: a person renews it). Anthropic takes it from here as Bearer
+  # with no extra header, for requests whose system prompt begins with Claude Code's own line, which
+  # Claude Code sends itself; any other request gets 429 `Error` (CP3 3.2, Q5).
+  claude:
+    protocol: anthropic-messages
+    upstream: https://api.anthropic.com
+    credential: token-file
+    token_file: /run/secrets/claude_oauth_token

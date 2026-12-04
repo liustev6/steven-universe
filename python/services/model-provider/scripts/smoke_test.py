@@ -5,11 +5,13 @@ image (it has service_auth and httpx) with host networking, so requests go throu
 exactly like a real caller's.
 
 It never calls a model (model-provider.md, CP rule 3: a deploy mustn't spend a plan). It authenticates as
-`smoke-test`, whose grant at model-provider is `chatgpt/smoke-test`, a model no request uses, and
-`status:read` (auth-service policy.yaml). So it checks that: a token is required; a real model is refused
-before anything reaches the upstream, in OpenAI's error shape; `/v1/connections` shows only its grant;
-`/v1/status` answers. The ChatGPT login not being readable is reported, not failed: it's agent-service's
-login, followed (CP1), and OpenBao may be sealed.
+`smoke-test`, whose grant at model-provider is `chatgpt/smoke-test` and `claude/smoke-test`, models no
+request uses, and `status:read` (auth-service policy.yaml). So it checks that: a token is required; a real
+model is refused before anything reaches the upstream, in each connection's own error shape;
+`/v1/connections` shows only its grant; `/v1/status` answers. On `claude` it also lists the models
+(`GET /v1/models`, which spends nothing): Anthropic accepting the plan's token through model-provider.
+The ChatGPT login not being signed in is reported, not failed: model-provider restores it from OpenBao,
+which may be sealed after a reboot.
 """
 
 import asyncio
@@ -37,6 +39,18 @@ def openai_error(r: httpx.Response) -> str | None:
         return None
 
 
+def anthropic_error(r: httpx.Response) -> str | None:
+    try:
+        body = r.json()
+        return body["error"]["type"] if body.get("type") == "error" else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+CLAUDE = {"anthropic-version": "2023-06-01"}
+CLAUDE_BODY = {"model": "claude-opus-5-5", "max_tokens": 8, "messages": [{"role": "user", "content": "hi"}]}
+
+
 async def main() -> int:
     tokens = TokenClient(ISSUER, "smoke-test", Path("/t/secret").read_text().strip())
     async with httpx.AsyncClient(base_url=URL, timeout=15) as http:
@@ -56,21 +70,37 @@ async def main() -> int:
         r = await http.post("/nowhere/responses", headers=auth, json={"model": "x"})
         check("an unknown connection: 404", r.status_code == 404, str(r.status_code))
 
+        r = await http.post("/claude/v1/messages", json=CLAUDE_BODY, headers=CLAUDE)
+        check("claude, no token: 401 in Anthropic's shape",
+              r.status_code == 401 and anthropic_error(r) == "authentication_error", f"{r.status_code} {r.text[:120]}")
+
+        r = await http.post("/claude/v1/messages", json=CLAUDE_BODY, headers={**auth, **CLAUDE})
+        check("claude, a model outside the grant: 403 in Anthropic's shape, nothing sent upstream",
+              r.status_code == 403 and anthropic_error(r) == "permission_error", f"{r.status_code} {r.text[:160]}")
+
+        r = await http.get("/claude/v1/models", headers={**auth, **CLAUDE})
+        ids = [m.get("id") for m in r.json().get("data", [])] if r.status_code == 200 else []
+        check("claude: Anthropic takes the plan's token through model-provider (GET /v1/models, nothing spent)",
+              r.status_code == 200 and bool(ids), f"{len(ids)} models" if ids else f"{r.status_code} {r.text[:160]}")
+
         r = await http.get("/v1/connections", headers=auth)
         listed = r.json().get("connections") if r.status_code == 200 else None
+        shape = [{k: c[k] for k in ("name", "protocol", "path", "models")} for c in listed or []]
         check("/v1/connections shows only its grant",
-              listed == [{"name": "chatgpt", "protocol": "openai-responses", "path": "/chatgpt",
-                          "models": ["smoke-test"], "signed_in": listed[0]["signed_in"]}] if listed else False,
+              shape == [{"name": "chatgpt", "protocol": "openai-responses", "path": "/chatgpt", "models": ["smoke-test"]},
+                        {"name": "claude", "protocol": "anthropic-messages", "path": "/claude", "models": ["smoke-test"]}],
               str(listed))
 
         r = await http.get("/v1/status", headers=auth)
-        check("/v1/status", r.status_code == 200 and "chatgpt" in r.json().get("connections", {}), str(r.status_code))
-        if r.status_code == 200:
-            login = r.json()["connections"]["chatgpt"]["credential"]
+        conns = r.json().get("connections", {}) if r.status_code == 200 else {}
+        check("/v1/status", r.status_code == 200 and {"chatgpt", "claude"} <= set(conns), str(r.status_code))
+        if conns:
+            login = conns["chatgpt"]["credential"]
             if login.get("signed_in"):
-                check("the ChatGPT login is followed", True, f"owner's last refresh {login.get('last_refresh')}")
+                check("the ChatGPT login is signed in", True, f"last refresh {login.get('last_refresh')}")
             else:
-                print(f"WARN  the ChatGPT login isn't readable yet, not a failure of this deploy  ({login.get('error')})")
+                print(f"WARN  the ChatGPT login isn't signed in yet, not a failure of this deploy  ({login.get('error')})")
+            check("the Claude token is present", conns.get("claude", {}).get("credential", {}).get("signed_in") is True)
     await tokens.aclose()
     print(f"{'OK' if not failures else 'FAILED'}: {failures} failure(s)")
     return 1 if failures else 0

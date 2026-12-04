@@ -370,8 +370,12 @@ def test_openbao_store_errors():
 # ---- connections.yaml ---------------------------------------------------------------------------------
 def test_the_deployed_connections_file_loads():
     loaded = connections.load(INFRA)
-    assert list(loaded) == ["chatgpt"]
+    assert list(loaded) == ["chatgpt", "claude"]
     assert loaded["chatgpt"].upstream == "https://chatgpt.com/backend-api/codex"
+    claude = loaded["claude"]
+    assert (claude.protocol, claude.upstream, claude.credential) == (
+        "anthropic-messages", "https://api.anthropic.com", "token-file")
+    assert claude.token_file == Path("/run/secrets/claude_oauth_token")      # compose.yaml's mount of the deploy secret
 
 
 GOOD = {"protocol": "anthropic-messages", "upstream": "https://api.anthropic.com/", "credential": "token-file",
