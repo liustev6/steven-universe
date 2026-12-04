@@ -82,7 +82,7 @@ phone, saved to OpenBao at once. `… python -m app.openai status` shows it (nev
 |---|---|---|
 | sandbox → gateway `/model` | the session capability + `X-Sandbox-Id` (C7) | the gateway: the session, the profile's model, the turn's budget |
 | gateway → model-provider | agent-service's token: `aud=model-provider`, `models:call`, `model_access` `chatgpt/` (later `claude/`); `X-Model-Caller`, `X-Model-Session` for the record | model-provider: signature, audience, the grant against the body's model |
-| playground → model-provider | the playground's own token, its grant (`chatgpt/`) | the same |
+| playground → model-provider | the playground's own token, its grant (`chatgpt/`, `claude/` for Claude Code, 2026-12-04) | the same |
 | model-provider → OpenAI | your ChatGPT access token, `chatgpt-account-id` | OpenAI |
 | model-provider → Anthropic | your `claude setup-token` token, `Authorization: Bearer` (MP12) | Anthropic |
 | api-service → model-provider | api-service's token, `status:read` | model-provider |

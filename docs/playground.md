@@ -32,8 +32,8 @@ keeps that stable). Add `playground.lan.liustev6.ca` only if it starts serving p
 - **Downloaded models are pinned too:** each with a `REVISION.json` (repository and revision) next to it.
 
 ## The models
-The playground may call every model on model-provider (`playground` at auth-service: `chatgpt/`, and
-`claude/` with model-provider's CP3), on your plan, recorded in model-provider's audit as
+The playground may call every model on model-provider (`playground` at auth-service: `chatgpt/` and
+`claude/`), on your plans, recorded in model-provider's audit as
 `client: playground`. Its secret is host-only (`/etc/playground/credentials/client_secret`, root, 600);
 `/etc/profile.d/service-auth.sh` sets `SERVICE_AUTH_ISSUER`, `_CLIENT_ID`, `_CLIENT_SECRET_FILE` in every
 shell, so the library does the rest (a token per 10 minutes, cached and renewed):
@@ -44,7 +44,14 @@ shell, so the library does the rest (a token per 10 minutes, cached and renewed)
     r = await http.post("/responses", json={"model": "gpt-5.5", "input": "hi", "stream": True})
 
 The plan's 5-hour and weekly windows are shared with Hey Pi and the agents: a long batch here uses
-them up for everyone. Codex and Claude Code read their key differently (model-provider.md Q2).
+them up for everyone.
+
+**`claude/` is for Claude Code only.** Your Claude plan's token answers only requests that are Claude Code's own
+(model-provider.md Q5): a script calling `/claude/v1/messages` itself gets `429` with the message `Error`, not a
+real rate limit. Run Claude Code here as on the Mac, with `claude-lab` (model-provider's `claude-lab/`) and the
+playground's client instead of `steven-mac` (Claude Code installed on CT 110 first):
+
+    MODEL_PROVIDER_CLIENT=playground MODEL_PROVIDER_SECRET=/etc/playground/credentials/client_secret claude-lab
 
 ## Watching a run
 Long jobs run in tmux on CT 110 (they survive a dropped SSH). Their logs, live in a browser:
