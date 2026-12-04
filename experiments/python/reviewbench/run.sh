@@ -24,6 +24,9 @@ DATASET=review-bench/reviewbench-public@v1
 
 compose() { docker compose -f compose.yaml "$@"; }
 bench() { compose exec -T bench "$@"; }
+# Harbor's preflight wants the dataset verifier's variable set even with --disable-verification. The
+# verifier never runs here (the judge runs after, on collected findings), so nothing reads this value.
+NO_VERIFIER=RB_HARBOR_JUDGE_KEY=unused-verification-is-off
 
 usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 64; }
 
@@ -44,7 +47,7 @@ print('Harbor network isolation:', 'supported' if D._egress_control_kernel_suppo
     ;;
   isolation)
     job="isolation-$(date +%Y%m%d-%H%M%S)"
-    bench harbor run -d "$DATASET" -a reviewbench_harbor.smoke_agent:EmptyReviewAgent -e docker \
+    bench env "$NO_VERIFIER" harbor run -d "$DATASET" -a reviewbench_harbor.smoke_agent:EmptyReviewAgent -e docker \
       --disable-verification -l 1 -k 1 -n 1 --jobs-dir "$DATA/jobs" --job-name "$job" --yes
     bench sh -c "cat '$DATA/jobs/$job'/*/agent/isolation.txt"
     ;;
@@ -60,7 +63,7 @@ print('Harbor network isolation:', 'supported' if D._egress_control_kernel_suppo
     fi
     # The bench's own ANTHROPIC_* are the judge's (http://relay:8790, a name task containers can't resolve):
     # the reviewer gets the relay's bridge address instead, and only that host in its allowlist.
-    bench env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY \
+    bench env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY "$NO_VERIFIER" \
       harbor run -d "$DATASET" -a claude-code -m "anthropic/$model" -e docker --disable-verification \
         --allow-agent-host "$RELAY_BIND" \
         --ae "ANTHROPIC_BASE_URL=http://$RELAY_BIND:8790/claude" \

@@ -3,7 +3,8 @@
 #   - ReviewBench's judge at the same commit, with judge/claude-code-judge.patch (`--provider claude-code`);
 #     its typecheck and tests run here, so a patch that no longer fits fails the build
 #   - Claude Code, for the judge (reviewers get theirs from Harbor's claude-code agent, in each task container)
-#   - the docker CLI: Harbor starts task containers on CT 110's own Docker, through its mounted socket
+#   - the docker CLI with compose and buildx: Harbor starts task containers on CT 110's own Docker, through
+#     its mounted socket, and builds its network-isolation sidecar with buildx
 # No credentials: model calls go through the relay.
 FROM node:22-bookworm-slim
 
@@ -17,7 +18,7 @@ RUN apt-get update \
  && echo "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/debian bookworm stable" \
       > /etc/apt/sources.list.d/docker.list \
  && apt-get update \
- && apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin \
+ && apt-get install -y --no-install-recommends docker-ce-cli docker-compose-plugin docker-buildx-plugin \
  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /usr/local/bin/

@@ -75,10 +75,16 @@ Before stage 3, check model-provider's status page: the 5-hour and weekly window
 
 ## First-run checks (stages 0 and 1)
 Each is a guess until a run shows it, in this order:
-1. `check`: Harbor's network isolation works in an LXC (nftables is loaded on CT 110; `nft_fib_inet` wasn't
-   listed, it may be built in), and a container on Docker's bridge reaches the relay.
-2. `isolation`: Harbor's trial folders mount correctly through the socket (the data folder is at the same path
+1. ✅ `check`: Harbor's network isolation works in an LXC, and a container on Docker's bridge reaches the relay.
+   *2026-12-04: the relay up; `claude/` through it 200 (models listed, nothing spent); the relay reached from
+   the bridge at 172.17.0.1, 200; Harbor's isolation check "supported" on CT 110's kernel.*
+2. ✅ `isolation`: Harbor's trial folders mount correctly through the socket (the data folder is at the same path
    inside the bench as on CT 110), and a task container can reach nothing outside its allowlist.
+   *2026-12-04 (`isolation-20261204-075213`, 50 s): "Reviewer isolation, blocked egress, and empty findings
+   checks passed", no trial exception; `collect` read its `artifacts/work/out/findings.json`. Two fixes on the
+   way: Harbor builds its egress sidecar with buildx (now in the bench image), and its preflight wants the
+   dataset verifier's `RB_HARBOR_JUDGE_KEY` even with verification off (`run.sh` sets a placeholder; nothing
+   reads it). The metric table's "Failed 1" is the unscored PR, expected with verification off.*
 3. The one-PR review: Harbor's `claude-code` agent installs Claude Code in the task container (its setup may need
    the network before the allowlist applies), and reaches `claude/` through the relay by IP on port 8790.
 4. The one-PR judge: `--bare` with `--append-system-prompt` still sends Claude Code's own first system line.
