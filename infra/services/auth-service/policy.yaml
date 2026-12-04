@@ -192,10 +192,10 @@ clients:
         scopes: [tools:call]
         authorization_details:
           - {type: tool_access, actions: [call], locations: ["weather/forecast", "home/devices"]}
-      model-provider:                    # its deploy's smoke test: a model no request uses, so nothing is ever spent
-        scopes: [models:call, status:read]
+      model-provider:                    # its deploy's smoke test: a model no request uses, so nothing is ever spent;
+        scopes: [models:call, status:read]   # on claude/ it also lists the models (GET /v1/models: free, checks the token)
         authorization_details:
-          - {type: model_access, actions: [call], locations: ["chatgpt/smoke-test"]}
+          - {type: model_access, actions: [call], locations: ["chatgpt/smoke-test", "claude/smoke-test"]}
       api-service:
         scopes: [chat:read, chat:write]
       agent-service:
